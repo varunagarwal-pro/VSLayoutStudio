@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.IO;
 using System.Threading.Channels;
 using VSLayoutStudio.Core.Concurrency;
 using VSLayoutStudio.Core.Models;
