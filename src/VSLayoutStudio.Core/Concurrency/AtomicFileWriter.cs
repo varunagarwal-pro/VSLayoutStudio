@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 
 namespace VSLayoutStudio.Core.Concurrency;
@@ -8,6 +9,10 @@ namespace VSLayoutStudio.Core.Concurrency;
 /// </summary>
 public static class AtomicFileWriter
 {
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> PathLocks =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+
+    private const int MaxMoveRetries = 6;
     public static async Task WriteAllTextAsync(
         string targetPath,
         string content,
@@ -38,7 +43,7 @@ public static class AtomicFileWriter
                 await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            File.Move(tempPath, targetPath, overwrite: true);
+            await MoveReplaceAtomicAsync(tempPath, targetPath, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -82,12 +87,43 @@ public static class AtomicFileWriter
                 await postWriteValidator(tempPath, cancellationToken).ConfigureAwait(false);
             }
 
-            File.Move(tempPath, targetPath, overwrite: true);
+            await MoveReplaceAtomicAsync(tempPath, targetPath, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
             TryDeleteQuietly(tempPath);
             throw;
+        }
+    }
+
+    private static async Task MoveReplaceAtomicAsync(
+        string tempPath,
+        string targetPath,
+        CancellationToken cancellationToken)
+    {
+        var normalized = Path.GetFullPath(targetPath);
+        var gate = PathLocks.GetOrAdd(normalized, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(tempPath, normalized, overwrite: true);
+                    return;
+                }
+                catch (Exception ex) when (
+                    attempt < MaxMoveRetries &&
+                    (ex is UnauthorizedAccessException || ex is IOException))
+                {
+                    await Task.Delay(10 * (attempt + 1), cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            gate.Release();
         }
     }
 
