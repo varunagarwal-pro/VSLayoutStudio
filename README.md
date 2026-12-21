@@ -1,43 +1,64 @@
 <p align="center">
-  <img src="assets/logo.png" alt="VSLayout Studio" width="96" height="96" />
+  <img src="assets/logo.png" width="84" alt="VSLayout Studio logo" />
 </p>
 
 <h1 align="center">VSLayout Studio</h1>
 
 <p align="center">
-  A 64-bit Windows GUI and CLI tool for maintaining Visual Studio offline layouts without unbounded disk growth or broken component IDs.
+  A Windows desktop GUI (and optional CLI) for keeping Visual Studio offline layouts updated, clean, and easy to manage.
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.12.0-4F46E5?style=flat-square" alt="Version 0.12.0" /></a>
+  <a href="https://github.com/varunagarwal-pro/VSLayoutStudio/releases/latest"><img src="https://img.shields.io/github/v/release/varunagarwal-pro/VSLayoutStudio?style=flat-square&color=4F46E5" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-10B981?style=flat-square" alt="Apache License 2.0" /></a>
   <img src="https://img.shields.io/badge/.NET-10.0%20LTS%20(WPF%20x64)-0891B2?style=flat-square" alt=".NET 10 LTS WPF x64" />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-33415C?style=flat-square" alt="Windows 10/11 x64" />
 </p>
 
-## Why this exists
+## Why I built this
 
-Keeping an offline Visual Studio layout current over time usually runs into two recurring problems:
+If you keep an offline copy of Visual Studio around for multiple machines, reinstalling Windows, or slow/restricted connections, you quickly run into two frustrations:
 
-1. **The layout folder only ever grows.** Running an update downloads new packages into the layout, while older versions stay behind unless `--clean` is run against every archived `Catalog.json`. If an `Archive\<GUID>` folder is missing or a prior clean fails halfway through, old payloads sit on disk indefinitely.
-2. **Hardcoded batch scripts break between releases.** Component and SDK IDs (`VC.14.xx`, `Windows11SDK.xxxxx`, retired packages) change across updates. Static `Download.bat` scripts start failing until you manually diff Microsoft's catalog and rewrite the arguments.
+1. **The folder just keeps growing.** Every time you update a layout, new package versions get downloaded next to the old ones. Microsoft's `--clean` flag works, but only if you point it at the right old `Catalog.json` files inside `Archive\<GUID>\`. Miss one, delete an archive folder too early, or have a run fail halfway through, and gigabytes of old files stay sitting on disk.
+2. **The CLI is easy to get wrong.** Long `vs_enterprise.exe --layout ... --add ...` batch scripts are hard to read and break whenever Microsoft renames a component ID, pins a C++ toolset (`VC.14.xx`), or retires an SDK. Remembering which flags belong to an update vs. a clean vs. a verify vs. a repair gets overwhelming fast.
 
-VSLayout Studio wraps the official Visual Studio bootstrapper workflow in a Windows desktop and CLI app that queries Microsoft's live channel manifests, migrates drifted component IDs before running updates, prunes obsolete packages, and supports scheduled Patch Tuesday runs.
+VSLayout Studio puts all of those options into a single Windows GUI so you can see what you have, what will change, which components are outdated or redundant, and what gets cleaned up—without babysitting a fragile `.bat` file. If you still want to schedule unattended updates (for example on Patch Tuesday), the same `.exe` also supports a headless CLI mode.
 
-## What it does
+## What's inside the GUI
 
-- **Bootstrapper management:** Downloads the latest evergreen bootstrapper (`vs_enterprise.exe`, `vs_professional.exe`, `vs_community.exe`, or `vs_buildtools.exe`) for VS 2022 (`17/release`, LTSC) and VS 2026 (`18/stable`, Insiders). Uses `ETag` checks to skip redundant downloads, rejects truncated/captive-portal responses under 500 KB, and verifies the embedded Microsoft Authenticode signature via `WinVerifyTrust` and `CryptQueryObject`.
-- **Live catalog discovery:** Reads `ChannelManifest.json` and the SHA-256 verified `Catalog.json` directly from Microsoft so workloads, component groups, components, and languages are never hardcoded.
-- **Script import and drift migration:** Imports existing `Download.bat`, `VS_Components.txt` (with `#` comments), `.vsconfig`, and `layout.json` files. Flags version-pinned IDs, maps drifted IDs to their active successors, strips removed or out-of-support entries, and identifies sub-components already covered by selected workloads.
-- **Pre-flight check:** Compares the local `Catalog.json` against the live catalog before downloading. Reports added, updated, and obsolete package counts, estimated download and reclaimable size, `< 80`-character path compliance, elevation status, free disk space, and running Visual Studio processes.
-- **Two-stage cleanup:**
-  - *Official `--clean`:* Backs up the current `Catalog.json` to `.vslm-backups\old_catalogs\` prior to each update and scans both `Archive\<GUID>\Catalog.json` and `old_catalogs\` when running `--clean`. Manifests are retained if `--clean` fails so it can be retried safely.
-  - *Deep Orphan Audit:* Scans package directories in parallel against the active `Catalog.json` in dry-run mode and only deletes folders after explicit selection.
-- **Config snapshots:** Saves timestamped copies of `layout.json`, `response.json`, `layout.vsconfig`, and `ChannelManifest.json` under `.vslm-backups\<timestamp>\` before every mutation, with one-click restore.
-- **Offline client deployment kit:** Syncs `response.json` (with `removeOos: true`) and generates `Offline-Install.cmd` (`--noWeb --noUpdateInstaller --wait`) and `Install-Certificates.ps1` for air-gapped target machines.
-- **Diagnostics and support bundle:** Decodes Visual Studio Installer exit codes (`0`, `740`, `3010`, `5003`, `5005`, `8004`, `8005`, `-1073720687`, etc.), scans `%TEMP%\dd_*.log`, and packages session logs, crash logs, layout metadata, and recent `dd_*.log` files into a `.zip` archive.
-- **Proxy and retry handling:** Supports Windows system/PAC proxies, custom authenticated proxies, and exponential backoff with jitter on transient HTTP failures.
+The app is split into five focused tabs:
 
-## Building from source
+- **Overview & Update**
+  - Auto-scans your layout folder on startup and whenever you pick or type a new path, updating local version, edition, channel, disk usage, pending archives, free space, and bootstrapper status immediately.
+  - Warns about paths of 80 characters or longer (Microsoft's limit), missing Administrator elevation, low disk space, and running Visual Studio processes.
+  - Direct buttons for **Update Layout**, **Refresh Online**, **Verify**, **Fix**, and **Clean**, plus toggles for every pipeline option (including refreshing the bootstrapper and generating the offline kit).
+  - Includes a collapsible **Command-Line Preview** so you can inspect or copy the exact `vs_enterprise.exe` command before running it.
+- **Components & Drift**
+  - Queries Microsoft's live `ChannelManifest.json` and SHA-256 verified `Catalog.json` directly—no hardcoded workload or component lists.
+  - Imports existing `Download.bat`, `VS_Components.txt` (with `#` comments), `.vsconfig`, or `layout.json` files. If you're offline when importing, your IDs are still preserved so you can inspect or export them later.
+  - Flags version-pinned IDs, drifted IDs with suggested replacements, out-of-support/removed IDs, and redundant sub-components already covered by selected workloads, with a one-click auto-migrate button.
+  - Includes a **Languages** selector bar and `.vsconfig` import/export.
+- **Cleanup & Rollback**
+  - Runs official Microsoft `--clean` against both `Archive\<GUID>\Catalog.json` and pre-update catalog copies saved in `.vslm-backups\old_catalogs\`. If a clean fails, the manifests stay on disk so you can retry safely.
+  - Includes a parallel dry-run **Deep Orphan Audit** that compares package folders against the active `Catalog.json` and only deletes folders you explicitly select.
+  - Saves timestamped snapshots of `layout.json`, `response.json`, `layout.vsconfig`, and `ChannelManifest.json` before mutations so you can roll back with one click.
+- **Activity Log**
+  - Reads Visual Studio's `%TEMP%\dd_*.log` files in real time and cleans them up into readable lines (local timestamp, level tag, short source name like `setup`/`clean`/`verify`, and wrapped message—no repeated thread IDs or full `.log` filenames on every line).
+  - Toggle between clean **Summary** view and **Raw VS Log**, filter to **Errors/Warnings** or search text, copy or clear output, scan recent `dd_*.log` files (deduplicated), and export a redacted `.zip` support bundle.
+  - Decodes common Visual Studio Installer exit codes—including `740`, `1603` (missing/corrupt payloads such as `productarch=arm64` on `x64`-only layouts), `3010`, `5003`, `5005`, `8004`, `8005`, and `-1073720687`.
+- **Kit & Settings**
+  - Generates an offline client deployment kit (`Offline-Install.cmd` with `--noWeb --noUpdateInstaller --wait`, `Install-Certificates.ps1`, and a synced `response.json` with `removeOos: true`).
+  - Supports Windows system/PAC proxies, custom authenticated proxies (username and password), and configurable HTTP retries. Layout, channel, edition, language, and pipeline preferences auto-save on exit.
+
+It also verifies downloaded bootstrappers (`vs_enterprise.exe`, `vs_professional.exe`, `vs_community.exe`, `vs_buildtools.exe`) for both VS 2022 (`17/release`, LTSC) and VS 2026 (`18/stable`, Insiders): `ETag` checks avoid redundant downloads, anything under 500 KB is rejected, and the embedded Microsoft Authenticode signature is verified via `WinVerifyTrust` and `CryptQueryObject`.
+
+## Download or build
+
+### Pre-built release
+
+Grab the latest Windows x64 build from the [Releases](https://github.com/varunagarwal-pro/VSLayoutStudio/releases/latest) page. The default build requires the [.NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) (~1 MB executable).
+
+### Build from source
 
 Requires **Windows 10/11 (x64)** and the **[.NET 10 SDK (LTS)](https://dotnet.microsoft.com/download/dotnet/10.0)**.
 
@@ -47,20 +68,21 @@ cd VSLayoutStudio
 .\build.ps1
 ```
 
-`build.ps1` runs the xUnit test suite first, then publishes `VSLayoutStudio.exe` (~1 MB, requires the .NET 10 Desktop Runtime x64 on the target machine) alongside its SHA-256 checksum:
+`build.ps1` runs the xUnit test suite and outputs the executable and SHA-256 checksum to:
 
 ```text
-dist\VSLayoutStudio-v0.12.0-win-x64\VSLayoutStudio.exe
-dist\VSLayoutStudio-v0.12.0-win-x64\VSLayoutStudio.exe.sha256
+dist\VSLayoutStudio-v0.14.0-win-x64\VSLayoutStudio.exe
+dist\VSLayoutStudio-v0.14.0-win-x64\VSLayoutStudio.exe.sha256
+dist\VSLayoutStudio-v0.14.0-win-x64\LICENSE
 ```
 
-For air-gapped machines without the .NET 10 Desktop Runtime, pass `-SelfContained` to bundle the runtime (~60 MB):
+To bundle the .NET 10 runtime for air-gapped machines (~60 MB):
 
 ```powershell
 .\build.ps1 -SelfContained
 ```
 
-To skip unit tests during local iteration:
+To skip tests while iterating locally:
 
 ```powershell
 .\build.ps1 -SkipTests
@@ -68,23 +90,21 @@ To skip unit tests during local iteration:
 
 ## Headless CLI mode
 
-`VSLayoutStudio.exe` switches to headless console mode when CLI flags are passed, making it suitable for Windows Task Scheduler or CI runners.
-
-Update, clean, verify, repair if needed, and refresh the offline client kit unattended:
+Pass CLI flags to `VSLayoutStudio.exe` to run unattended (useful for Windows Task Scheduler or scripts):
 
 ```cmd
 VSLayoutStudio.exe --layout "D:\Download\Visual" --auto-update --clean --verify --fix --generate-kit --silent
 ```
 
-Import an existing `Download.bat` or `VS_Components.txt` and auto-migrate drifted IDs before updating:
+Import a legacy `Download.bat` or `VS_Components.txt`, migrate drifted IDs, update, and clean:
 
 ```cmd
 VSLayoutStudio.exe --layout "D:\Download\Visual" --import-bat "D:\Scripts\Download.bat" --auto-update --clean --silent
 ```
 
-| Flag | Purpose |
+| Flag | What it does |
 | :--- | :--- |
-| `--layout <dir>` | Target layout directory (must be under 80 characters). |
+| `--layout <dir>` | Target layout folder (must be under 80 characters). |
 | `--channel <key>` | Channel key or ID (`auto`, `vs2026-stable`, `vs2022-release`, etc.). |
 | `--edition <name>` | `Enterprise`, `Professional`, `Community`, or `BuildTools`. |
 | `--import-bat <file>` | Import IDs from a `.bat`, `.cmd`, or `VS_Components.txt` file. |
@@ -95,36 +115,45 @@ VSLayoutStudio.exe --layout "D:\Download\Visual" --import-bat "D:\Scripts\Downlo
 | `--generate-kit` | Update `response.json` and regenerate offline install scripts. |
 | `--silent` | Pass `--passive` to the Visual Studio bootstrapper. |
 
-## Concurrency and file safety
+## Under the hood (concurrency & file safety)
 
-| Component | Behavior |
+| Component | What it guarantees |
 | :--- | :--- |
-| `CatalogSnapshot` | Immutable `FrozenDictionary` / `ImmutableArray` replaced atomically on refresh. |
-| `LayoutLockManager` | Serializes mutations per normalized layout path with an in-process `SemaphoreSlim` and a cross-process exclusive OS lock file (`FileShare.None`, auto-released by the kernel on exit or crash). |
-| `LatestWinsCoordinator` | Assigns a monotonic sequence number and cancels superseded refreshes so slower responses cannot overwrite newer state. |
-| `AtomicFileWriter` | Writes to `<target>.<guid>.tmp`, flushes, runs optional validation, and replaces via `File.Move(..., overwrite: true)` with retry backoff. |
-| `ProcessRunner` | Drains `stdout` and `stderr` concurrently into a bounded `Channel<LogEntry>` to prevent pipe deadlocks while tailing `%TEMP%\dd_*.log`. |
+| `CatalogSnapshot` | Immutable `FrozenDictionary` / `ImmutableArray` swapped atomically on refresh. |
+| `LayoutLockManager` | Serializes writes per normalized layout path with an in-process `SemaphoreSlim` and a cross-process OS lock file (`FileShare.None`). |
+| `LatestWinsCoordinator` | Cancels superseded refreshes using a monotonic sequence token so stale results never overwrite newer UI state. |
+| `AtomicFileWriter` | Writes to a temp sibling file, flushes, validates, and replaces via `File.Move(..., overwrite: true)` with per-path locking and retry backoff on Windows. |
+| `ProcessRunner` & `VsLogLineParser` | Drains `stdout` and `stderr` concurrently into a bounded `Channel<LogEntry>` (no pipe deadlocks) while turning `dd_*.log` chatter into concise entries. |
 
-## Crash logs and troubleshooting
+## Troubleshooting & crash logs
 
-If the application encounters an unhandled startup or runtime error, it writes a full diagnostic report (runtime version, OS architecture, command-line arguments, and complete inner exception chain) to:
+If an unhandled startup or runtime error happens, a full report (runtime version, OS architecture, command-line arguments, and inner exceptions) is saved to:
 
 ```text
 %LOCALAPPDATA%\VSLayoutStudio\Logs\latest-crash.log
 ```
 
-Timestamped archives (`crash-YYYYMMDD-HHmmss-fff.log`, keeping the 20 most recent) are stored in the same directory and are automatically included when exporting a Support Bundle from the Console tab.
+The 20 most recent timestamped crash logs (`crash-YYYYMMDD-HHmmss-fff.log`) are kept in the same folder and included automatically when you export a Support Bundle from the **Activity Log** tab.
 
-## Repository layout
+Note on `--verify` exit code `1603`: if you maintain an `x64`-only layout, running `vs_enterprise.exe --verify` without scoping can report missing `productarch=arm64` payloads and exit with `1603`. Check the matching `%TEMP%\dd_setup_*.log` for `Skipping layout with missing or corrupt payload` to confirm.
+
+## Project layout
 
 ```text
 VSLayoutStudio/
-├── assets/                     # Logo PNG and multi-resolution Windows ICO
+├── assets/                     # App logo and Windows icon
 ├── src/
-│   ├── VSLayoutStudio.Core/    # Locking, manifests, bootstrapper, migration, pipeline, crash logger
-│   └── VSLayoutStudio.UI/      # WPF desktop UI, Dark/Light themes, headless CLI entry point
+│   ├── VSLayoutStudio.Core/    # Locking, manifests, bootstrapper, parser, pipeline, diagnostics
+│   └── VSLayoutStudio.UI/      # WPF 5-tab GUI, Dark/Light themes, headless CLI entry point
 ├── tests/
-│   └── VSLayoutStudio.Tests/   # xUnit tests for locking, parsing, migration, diagnostics, CLI
+│   └── VSLayoutStudio.Tests/   # xUnit tests (locking, parsing, migration, log parser, diagnostics)
 ├── Directory.Build.props       # Version metadata and compiler settings
+├── LICENSE                     # Apache License 2.0 (bundled beside VSLayoutStudio.exe)
 └── build.ps1                   # Test and win-x64 publish script
 ```
+
+## Author & License
+
+Created and maintained by **Varun Agarwal** ([@varunagarwal-pro](https://github.com/varunagarwal-pro)) — Sentinel Labs.
+
+Licensed under the [Apache License 2.0](LICENSE). The full license text is included alongside `VSLayoutStudio.exe` in every release package.

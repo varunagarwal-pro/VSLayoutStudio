@@ -3,6 +3,15 @@
 All notable changes to **VSLayout Studio** are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.14.0] - 2026-12-21 (build 20261221)
+
+### Added
+* **Author Credits & Apache License 2.0:** Added verbatim `LICENSE` (Apache-2.0), bundled alongside `VSLayoutStudio.exe` in every build/release (`ExcludeFromSingleFile="true"`), updated assembly/repository metadata (`Varun Agarwal`, `Sentinel Labs`), and added an **About & License** card in **Kit & Settings** plus a subtle left-rail attribution.
+* **Build Metadata:** Added `20261221` build info (`0.14.0+20261221` / `0.14.0+20261221.<sha>`) across `Directory.Build.props`, UI, CLI, crash reports, User-Agent, and release artifacts.
+
+### Changed
+* Rewrote `README.md` around the core problem statement, 5-tab GUI workflow, and `Apache-2.0` licensing.
+
 ## [0.12.0] - 2026-12-21
 
 ### Added

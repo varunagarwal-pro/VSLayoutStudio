@@ -55,6 +55,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OpenRepoLink_Click(object sender, RoutedEventArgs e)
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "https://github.com/varunagarwal-pro/VSLayoutStudio",
+            UseShellExecute = true
+        });
+    }
+
     private void ConsoleLogs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.Action != NotifyCollectionChangedAction.Add || ActivityLogListBox is null)

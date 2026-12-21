@@ -166,7 +166,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ValidatePathHealth();
     }
 
-    public string AppVersionDisplay => "v0.12.0";
+    public string AppVersionDisplay => "v0.14.0+20261221";
     public ImmutableArray<VsChannelDefinition> AvailableChannels => OfficialVsChannels.All;
     public Array AvailableEditions => Enum.GetValues<VsEdition>();
     public Array AvailableArchitectures => Enum.GetValues<LayoutArchitecture>();
