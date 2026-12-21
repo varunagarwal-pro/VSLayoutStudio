@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.10.0-4F46E5?style=flat-square" alt="Version 0.10.0" /></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.12.0-4F46E5?style=flat-square" alt="Version 0.12.0" /></a>
   <img src="https://img.shields.io/badge/.NET-10.0%20LTS%20(WPF%20x64)-0891B2?style=flat-square" alt=".NET 10 LTS WPF x64" />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-33415C?style=flat-square" alt="Windows 10/11 x64" />
 </p>
@@ -50,8 +50,8 @@ cd VSLayoutStudio
 `build.ps1` runs the xUnit test suite first, then publishes `VSLayoutStudio.exe` (~1 MB, requires the .NET 10 Desktop Runtime x64 on the target machine) alongside its SHA-256 checksum:
 
 ```text
-dist\VSLayoutStudio-v0.10.0-win-x64\VSLayoutStudio.exe
-dist\VSLayoutStudio-v0.10.0-win-x64\VSLayoutStudio.exe.sha256
+dist\VSLayoutStudio-v0.12.0-win-x64\VSLayoutStudio.exe
+dist\VSLayoutStudio-v0.12.0-win-x64\VSLayoutStudio.exe.sha256
 ```
 
 For air-gapped machines without the .NET 10 Desktop Runtime, pass `-SelfContained` to bundle the runtime (~60 MB):

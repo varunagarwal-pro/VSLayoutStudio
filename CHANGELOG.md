@@ -3,6 +3,17 @@
 All notable changes to **VSLayout Studio** are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.12.0] - 2026-12-21
+
+### Added
+* **5-Tab Workflow & Activity Log Overhaul:** Split **Activity Log** and **Kit & Settings** into separate views; added `VsLogLineParser` (strips `[PID:TID][ISO]`, converts to local time, hides `BEGIN:` noise in Summary mode, short source tags), dark-native WPF control templates (`ScrollBar`, `ListBox`, `ComboBox`, `CheckBox`, `DataGridRow`/`DataGridCell`, `PasswordBox`), log filters (`Errors/Warnings`, `Raw VS Log`, search, `Copy`, `Clear`), and smart auto-scroll.
+* **Auto-Scan, Auto-Detect & Missing Controls:** Automatic local layout scan on startup and path change, channel auto-detection from `layout.json`, offline import retention, `Languages` selector bar, `ProxyPasswordBox`, pipeline switches (`RefreshBootstrapper`, `SyncOfflineKit`), collapsible command-line preview, and auto-save on close.
+* **Core Hardening & Diagnostics:** Scoped preflight diff (`CatalogDependency.TargetId`), redacted support bundles, deduplicated `dd_*.log` findings, hardened Archive catalog cleanup, and official exit code `1603` guidance (missing `productarch=arm64` payloads on `x64`-only layouts).
+* **Automated GitHub Releases:** Workflow now publishes build artifacts to GitHub Releases on `v*` tags.
+
+### Fixed
+* TwoWay sidebar rail binding (`SelectedNavIndex`), maximized borderless window edge clipping, and `PathHealthText` color binding (`SuccessBrush` vs `DangerBrush`).
+
 ## [0.10.0] - 2026-12-21
 
 ### Added

@@ -1,6 +1,6 @@
-<#
+﻿<#
 .SYNOPSIS
-    Builds, tests, and publishes VSLayout Studio v0.10.0 for Windows x64.
+    Builds, tests, and publishes VSLayout Studio v0.12.0 for Windows x64.
 .DESCRIPTION
     Default build requires the .NET 10 Desktop Runtime (x64) on the target machine (~1 MB).
     Pass -SelfContained to bundle the .NET 10 runtime for air-gapped machines (~60 MB).
@@ -14,7 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$version = '0.10.0'
+$version = '0.12.0'
 $modeLabel = if ($SelfContained) { 'Self-Contained' } else { 'Framework-Dependent' }
 $suffix = if ($SelfContained) { 'win-x64-selfcontained' } else { 'win-x64' }
 $outDir = Join-Path $root "dist\VSLayoutStudio-v$version-$suffix"

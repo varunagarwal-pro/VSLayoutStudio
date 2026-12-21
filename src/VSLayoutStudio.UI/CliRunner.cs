@@ -29,7 +29,7 @@ public static class CliRunner
             ? cli.LayoutPath
             : settings.DefaultLayoutPath;
 
-        Console.WriteLine($"VSLayout Studio v0.10.0 — Headless Automation Mode");
+        Console.WriteLine($"VSLayout Studio v0.12.0 — Headless Automation Mode");
         Console.WriteLine($"Target Layout: {layoutPath}");
 
         using var httpClient = ResilientHttpClientFactory.Create(settings.Proxy);
