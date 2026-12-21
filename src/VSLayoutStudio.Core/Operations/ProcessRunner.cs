@@ -132,17 +132,13 @@ public sealed class ProcessRunner
                     string? line;
                     while ((line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)) is not null)
                     {
-                        if (!string.IsNullOrWhiteSpace(line) &&
-                            (line.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
-                             line.Contains("Warning", StringComparison.OrdinalIgnoreCase) ||
-                             line.Contains("Download", StringComparison.OrdinalIgnoreCase) ||
-                             line.Contains("Clean", StringComparison.OrdinalIgnoreCase) ||
-                             line.Contains("Verify", StringComparison.OrdinalIgnoreCase)))
+                        var entry = VsLogLineParser.ParseTempLogLine(
+                            Path.GetFileName(file),
+                            line,
+                            DateTimeOffset.UtcNow);
+                        if (entry is not null)
                         {
-                            var lvl = line.Contains("Error", StringComparison.OrdinalIgnoreCase)
-                                ? StudioLogLevel.Error
-                                : StudioLogLevel.Bootstrapper;
-                            Emit(writer, lvl, Path.GetFileName(file), line);
+                            writer.TryWrite(entry);
                         }
                     }
 

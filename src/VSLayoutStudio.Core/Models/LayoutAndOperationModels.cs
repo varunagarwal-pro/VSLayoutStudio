@@ -123,7 +123,22 @@ public sealed record LogEntry(
     DateTimeOffset TimestampUtc,
     StudioLogLevel Level,
     string Source,
-    string Message);
+    string Message,
+    bool IsVerbose = false,
+    string? RawMessage = null)
+{
+    public DateTimeOffset TimestampLocal => TimestampUtc.ToLocalTime();
+
+    public string LevelTag => Level switch
+    {
+        StudioLogLevel.Success => "OK",
+        StudioLogLevel.Warning => "WARN",
+        StudioLogLevel.Error => "ERROR",
+        StudioLogLevel.Debug => "DEBUG",
+        StudioLogLevel.Bootstrapper => "VS",
+        _ => "INFO"
+    };
+}
 
 public sealed record ExitCodeInfo(
     int Code,

@@ -83,6 +83,33 @@ public sealed class ParsingAndMigrationTests
         Assert.Contains("Microsoft.VisualStudio.Component.Windows11SDK.26100", migrated);
     }
 
+    [Fact]
+    public void BatchScriptParser_DeduplicatesRealDownloadBatPatternAndIgnoresCommentedPinnedIds()
+    {
+        var bat = "vs_enterprise.exe --layout D:\\Download\\Visual " +
+                  "--add Microsoft.VisualStudio.Component.Web " +
+                  "--add Microsoft.VisualStudio.Component.Web " +
+                  "--add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 " +
+                  "--add Microsoft.VisualStudio.Component.Windows11SDK.26100 " +
+                  "--includeRecommended --includeOptional --lang en-US";
+
+        var parsedBat = BatchScriptParser.ParseContent(bat);
+        Assert.Equal(3, parsedBat.ComponentIds.Length);
+        Assert.Equal<string>(["en-US"], parsedBat.Languages);
+
+        var txt = """
+            # Workloads
+            Microsoft.VisualStudio.Workload.NetWeb
+            # Pinned toolset kept commented out:
+            # Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64
+            Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+            """;
+
+        var parsedTxt = BatchScriptParser.ParseComponentsTextContent(txt);
+        Assert.Equal(2, parsedTxt.ComponentIds.Length);
+        Assert.DoesNotContain("Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64", parsedTxt.ComponentIds);
+    }
+
     private static CatalogSnapshot CreateSampleCatalog()
     {
         var netWeb = new CatalogPackage(

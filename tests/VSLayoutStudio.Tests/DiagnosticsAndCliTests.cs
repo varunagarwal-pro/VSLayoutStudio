@@ -106,6 +106,46 @@ public sealed class DiagnosticsAndCliTests
             Directory.Delete(tempLayout, recursive: true);
         }
     }
+
+    [Fact]
+    public void VsLogLineParser_StripsRedundantPrefixAndMarksBeginVerbose()
+    {
+        var fallback = DateTimeOffset.UtcNow;
+
+        var endEntry = VsLogLineParser.ParseTempLogLine(
+            "dd_setup_20261221140427.log",
+            "[5140:000c][2026-12-21T14:05:07] END: Downloading \"https://download.visualstudio.microsoft.com/download/pr/abc/Microsoft.Net.4.8.SDK.vsix\"",
+            fallback);
+
+        Assert.NotNull(endEntry);
+        Assert.False(endEntry!.IsVerbose);
+        Assert.Equal("setup", endEntry.Source);
+        Assert.DoesNotContain("[5140:000c]", endEntry.Message);
+        Assert.DoesNotContain("dd_setup_", endEntry.Source);
+        Assert.Contains("Microsoft.Net.4.8.SDK.vsix", endEntry.Message);
+
+        var beginEntry = VsLogLineParser.ParseTempLogLine(
+            "dd_setup_20261221140427.log",
+            "[5140:0016][2026-12-21T14:05:07] BEGIN: Downloading package \"Microsoft.Net.4.8.SDK,version=4.8.0\"",
+            fallback);
+
+        Assert.NotNull(beginEntry);
+        Assert.True(beginEntry!.IsVerbose);
+        Assert.NotNull(beginEntry.RawMessage);
+    }
+
+    [Fact]
+    public void DiagnosticsService_RedactsProxyCredentialsAndTokens()
+    {
+        var input = "Proxy http://admin:supersecret@proxy.corp:8080 failed with password=myPass123 token=\"abcXYZ\"";
+        var redacted = DiagnosticsService.RedactSensitiveText(input);
+
+        Assert.DoesNotContain("supersecret", redacted);
+        Assert.DoesNotContain("myPass123", redacted);
+        Assert.DoesNotContain("abcXYZ", redacted);
+        Assert.Contains("<REDACTED>", redacted);
+    }
+
     [Fact]
     public void CrashLogger_WritesStructuredCrashReportWithInnerException()
     {

@@ -1,4 +1,7 @@
+using System.Collections.Specialized;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 using VSLayoutStudio.Core.Models;
 using VSLayoutStudio.Core.Operations;
@@ -9,6 +12,7 @@ namespace VSLayoutStudio.UI;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private ScrollViewer? _logScrollViewer;
 
     public MainWindow()
     {
@@ -16,7 +20,16 @@ public partial class MainWindow : Window
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
         App.ApplyTheme(_viewModel.ThemeMode);
-        Closed += (_, _) => _viewModel.Dispose();
+        ProxyPasswordBox.Password = _viewModel.ProxyPassword;
+
+        _viewModel.ConsoleLogs.CollectionChanged += ConsoleLogs_CollectionChanged;
+        Loaded += async (_, _) => await _viewModel.InspectLocalLayoutAsync();
+        Closed += (_, _) =>
+        {
+            _viewModel.ConsoleLogs.CollectionChanged -= ConsoleLogs_CollectionChanged;
+            _viewModel.SaveSettingsOnClose();
+            _viewModel.Dispose();
+        };
     }
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -26,10 +39,53 @@ public partial class MainWindow : Window
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 
-    private void NavDashboard_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedNavIndex = 0;
-    private void NavCatalog_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedNavIndex = 1;
-    private void NavCleanup_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedNavIndex = 2;
-    private void NavConsole_Click(object sender, RoutedEventArgs e) => _viewModel.SelectedNavIndex = 3;
+    private void ProxyPasswordBox_PasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (sender is PasswordBox pb)
+        {
+            _viewModel.ProxyPassword = pb.Password;
+        }
+    }
+
+    private void CopyCommandPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(_viewModel.CommandPreviewText))
+        {
+            Clipboard.SetText(_viewModel.CommandPreviewText);
+        }
+    }
+
+    private void ConsoleLogs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action != NotifyCollectionChangedAction.Add || ActivityLogListBox is null)
+        {
+            return;
+        }
+
+        _logScrollViewer ??= FindScrollViewer(ActivityLogListBox);
+        if (_logScrollViewer is null)
+        {
+            return;
+        }
+
+        // Smart auto-scroll: only stick to bottom when the user is already near the bottom.
+        var atBottom = _logScrollViewer.VerticalOffset >= _logScrollViewer.ScrollableHeight - 24;
+        if (atBottom)
+        {
+            _logScrollViewer.ScrollToEnd();
+        }
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        if (root is ScrollViewer sv) return sv;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var found = FindScrollViewer(VisualTreeHelper.GetChild(root, i));
+            if (found is not null) return found;
+        }
+        return null;
+    }
 
     private void BrowseLayout_Click(object sender, RoutedEventArgs e)
     {

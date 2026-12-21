@@ -349,8 +349,13 @@ public sealed class LayoutPipelineService(
         var catalogsToClean = new List<(string CatalogPath, bool IsArchiveFolder)>();
         foreach (var arch in archives)
         {
+            var effectiveVersion = string.IsNullOrWhiteSpace(arch.Version) ||
+                                   string.Equals(arch.Version, "Unknown", StringComparison.OrdinalIgnoreCase)
+                ? ConfigSnapshotService.ReadFastCatalogVersion(arch.CatalogJsonPath)
+                : arch.Version;
+
             if (!string.IsNullOrWhiteSpace(currentVersion) &&
-                string.Equals(arch.Version, currentVersion, StringComparison.OrdinalIgnoreCase))
+                string.Equals(effectiveVersion, currentVersion, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }

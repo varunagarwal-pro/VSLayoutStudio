@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using VSLayoutStudio.Core.Models;
 
 namespace VSLayoutStudio.Core.Operations;
@@ -11,7 +12,7 @@ namespace VSLayoutStudio.Core.Operations;
 /// from %TEMP%\dd_*.log files, and packages a 1-click Support Bundle (.zip) including
 /// VSLayout Studio crash logs.
 /// </summary>
-public static class DiagnosticsService
+public static partial class DiagnosticsService
 {
     private static readonly FrozenDictionary<int, ExitCodeInfo> OfficialExitCodes =
         new Dictionary<int, ExitCodeInfo>
@@ -62,6 +63,7 @@ public static class DiagnosticsService
         var cutoffUtc = DateTime.UtcNow - window;
         var tempDir = Path.GetTempPath();
         var findings = ImmutableArray.CreateBuilder<LogDiagnosticFinding>();
+        var seenSummaries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (!Directory.Exists(tempDir))
         {
@@ -93,8 +95,12 @@ public static class DiagnosticsService
                         line.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
                         line.Contains("invalid", StringComparison.OrdinalIgnoreCase))
                     {
-                        var trimmed = line.Trim();
+                        var trimmed = RedactSensitiveText(line.Trim());
                         var summary = trimmed.Length > 140 ? trimmed[..140] + "..." : trimmed;
+                        if (!seenSummaries.Add(summary))
+                        {
+                            continue;
+                        }
                         findings.Add(new LogDiagnosticFinding(
                             LogFileName: Path.GetFileName(file),
                             Severity: line.Contains("Warning", StringComparison.OrdinalIgnoreCase) ? "Warning" : "Error",
@@ -134,11 +140,12 @@ public static class DiagnosticsService
         {
             using (var zip = ZipFile.Open(tempZip, ZipArchiveMode.Create))
             {
-                // 1) Include VSLayout Studio session log
+                // 1) Include VSLayout Studio session log (redacted)
                 var sb = new StringBuilder();
                 foreach (var entry in studioLogs)
                 {
-                    sb.AppendLine($"[{entry.TimestampUtc:yyyy-MM-dd HH:mm:ss} UTC] [{entry.Level}] [{entry.Source}] {entry.Message}");
+                    var safeMsg = RedactSensitiveText(entry.Message);
+                    sb.AppendLine($"[{entry.TimestampUtc:yyyy-MM-dd HH:mm:ss} UTC] [{entry.Level}] [{entry.Source}] {safeMsg}");
                 }
 
                 var studioLogEntry = zip.CreateEntry("vslayout-studio-session.log", CompressionLevel.Optimal);
@@ -228,4 +235,22 @@ public static class DiagnosticsService
             throw;
         }
     }
+
+    public static string RedactSensitiveText(string input)
+    {
+        if (string.IsNullOrEmpty(input))
+        {
+            return input;
+        }
+
+        var redacted = ProxyCredsRegex().Replace(input, "${scheme}<REDACTED>@");
+        redacted = SecretFlagRegex().Replace(redacted, "${key}<REDACTED>");
+        return redacted;
+    }
+
+    [GeneratedRegex(@"(?<scheme>https?://)[^/\s:@]+:[^/\s@]+@", RegexOptions.IgnoreCase)]
+    private static partial Regex ProxyCredsRegex();
+
+    [GeneratedRegex(@"(?<key>(?:password|passwd|pwd|token|authorization)\s*[=:]\s*)(""[^""]*""|'[^']*'|[^\s,;]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex SecretFlagRegex();
 }

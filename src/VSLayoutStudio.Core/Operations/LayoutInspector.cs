@@ -100,7 +100,8 @@ public sealed class LayoutInspector
     public async Task<PreflightDiffReport> BuildPreflightDiffAsync(
         LayoutState localState,
         CatalogSnapshot liveCatalog,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlySet<string>? selectedComponentIds = null)
     {
         ArgumentNullException.ThrowIfNull(localState);
         ArgumentNullException.ThrowIfNull(liveCatalog);
@@ -142,8 +143,18 @@ public sealed class LayoutInspector
                 .GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
+            // Scope estimates to the active component selection when known, falling back to full catalog.
+            var scopedIds = selectedComponentIds is { Count: > 0 }
+                ? ExpandWithDependencies(selectedComponentIds, liveCatalog)
+                : null;
+
             foreach (var (id, livePkg) in liveById)
             {
+                if (scopedIds is not null && !scopedIds.Contains(id))
+                {
+                    continue;
+                }
+
                 if (!localById.TryGetValue(id, out var localPkg))
                 {
                     addedCount++;
@@ -159,6 +170,11 @@ public sealed class LayoutInspector
 
             foreach (var (id, localPkg) in localById)
             {
+                if (scopedIds is not null && !scopedIds.Contains(id))
+                {
+                    continue;
+                }
+
                 if (!liveById.ContainsKey(id))
                 {
                     obsoletedCount++;
@@ -463,6 +479,33 @@ public sealed class LayoutInspector
         {
             return -1;
         }
+    }
+
+    private static HashSet<string> ExpandWithDependencies(
+        IReadOnlySet<string> roots,
+        CatalogSnapshot catalog)
+    {
+        var expanded = new HashSet<string>(roots, StringComparer.OrdinalIgnoreCase);
+        var queue = new Queue<string>(roots);
+
+        while (queue.Count > 0)
+        {
+            var id = queue.Dequeue();
+            if (!catalog.SelectableById.TryGetValue(id, out var pkg))
+            {
+                continue;
+            }
+
+            foreach (var dep in pkg.Dependencies)
+            {
+                if (expanded.Add(dep.Id))
+                {
+                    queue.Enqueue(dep.Id);
+                }
+            }
+        }
+
+        return expanded;
     }
 
     private static IEnumerable<string> SafeEnumerateFiles(string dir)

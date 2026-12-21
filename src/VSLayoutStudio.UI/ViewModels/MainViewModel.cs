@@ -34,9 +34,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private HttpClient _httpClient;
     private CancellationTokenSource? _activeOperationCts;
+    private CancellationTokenSource? _localScanDebounceCts;
     private CatalogSnapshot? _liveCatalog;
     private LayoutState? _localState;
     private MigrationReport? _lastMigrationReport;
+    private HashSet<string> _importedComponentIds = new(StringComparer.OrdinalIgnoreCase);
 
     // Navigation
     private int _selectedNavIndex;
@@ -52,8 +54,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _autoVerifyAfterUpdate = true;
     private bool _autoFixOnVerifyFailure;
     private bool _keepLayoutVersion;
+    private bool _refreshBootstrapper = true;
+    private bool _syncOfflineKit = true;
     private bool _passiveMode = true;
     private string _themeMode = "Dark";
+
+    // Log Filtering
+    private bool _showVerboseLogs;
+    private bool _errorsOnlyLogs;
+    private string _logSearchText = string.Empty;
 
     // Proxy Settings
     private bool _useSystemProxy = true;
@@ -125,7 +134,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         foreach (var (code, name) in OfficialVsChannels.SupportedLanguages)
         {
             var isSel = savedLangs.Contains(code, StringComparer.OrdinalIgnoreCase);
-            Languages.Add(new SelectableLanguageItem(code, name, isSel));
+            var langItem = new SelectableLanguageItem(code, name, isSel);
+            langItem.PropertyChanged += (_, _) => OnPropertyChanged(nameof(CommandPreviewText));
+            Languages.Add(langItem);
         }
 
         _logChannel = Channel.CreateBounded<LogEntry>(new BoundedChannelOptions(4096)
@@ -149,6 +160,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SaveProxyAndSettingsCommand = new AsyncRelayCommand(SaveSettingsAsync);
         ToggleThemeCommand = new RelayCommand(ToggleTheme);
         CancelOperationCommand = new RelayCommand(CancelActiveOperation, () => IsBusy);
+        ClearLogsCommand = new RelayCommand(ClearLogs);
+        CopyLogsCommand = new RelayCommand(CopyLogsToClipboard);
 
         ValidatePathHealth();
     }
@@ -185,6 +198,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand SaveProxyAndSettingsCommand { get; }
     public ICommand ToggleThemeCommand { get; }
     public ICommand CancelOperationCommand { get; }
+    public ICommand ClearLogsCommand { get; }
+    public ICommand CopyLogsCommand { get; }
 
     public int SelectedNavIndex
     {
@@ -200,6 +215,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _layoutPath, value))
             {
                 ValidatePathHealth();
+                OnPropertyChanged(nameof(CommandPreviewText));
+                ScheduleLocalLayoutScan();
             }
         }
     }
@@ -207,31 +224,61 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public VsChannelDefinition SelectedChannel
     {
         get => _selectedChannel;
-        set => SetProperty(ref _selectedChannel, value);
+        set
+        {
+            if (SetProperty(ref _selectedChannel, value))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        }
     }
 
     public VsEdition SelectedEdition
     {
         get => _selectedEdition;
-        set => SetProperty(ref _selectedEdition, value);
+        set
+        {
+            if (SetProperty(ref _selectedEdition, value))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        }
     }
 
     public LayoutArchitecture SelectedArchitecture
     {
         get => _selectedArchitecture;
-        set => SetProperty(ref _selectedArchitecture, value);
+        set
+        {
+            if (SetProperty(ref _selectedArchitecture, value))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        }
     }
 
     public bool IncludeRecommended
     {
         get => _includeRecommended;
-        set => SetProperty(ref _includeRecommended, value);
+        set
+        {
+            if (SetProperty(ref _includeRecommended, value))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        }
     }
 
     public bool IncludeOptional
     {
         get => _includeOptional;
-        set => SetProperty(ref _includeOptional, value);
+        set
+        {
+            if (SetProperty(ref _includeOptional, value))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        }
     }
 
     public bool AutoCleanAfterUpdate
@@ -255,7 +302,96 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool KeepLayoutVersion
     {
         get => _keepLayoutVersion;
-        set => SetProperty(ref _keepLayoutVersion, value);
+        set
+        {
+            if (SetProperty(ref _keepLayoutVersion, value))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        }
+    }
+
+    public bool RefreshBootstrapper
+    {
+        get => _refreshBootstrapper;
+        set => SetProperty(ref _refreshBootstrapper, value);
+    }
+
+    public bool SyncOfflineKit
+    {
+        get => _syncOfflineKit;
+        set => SetProperty(ref _syncOfflineKit, value);
+    }
+
+    public bool ShowVerboseLogs
+    {
+        get => _showVerboseLogs;
+        set
+        {
+            if (SetProperty(ref _showVerboseLogs, value))
+            {
+                ApplyLogFilter();
+            }
+        }
+    }
+
+    public bool ErrorsOnlyLogs
+    {
+        get => _errorsOnlyLogs;
+        set
+        {
+            if (SetProperty(ref _errorsOnlyLogs, value))
+            {
+                ApplyLogFilter();
+            }
+        }
+    }
+
+    public string LogSearchText
+    {
+        get => _logSearchText;
+        set
+        {
+            if (SetProperty(ref _logSearchText, value))
+            {
+                ApplyLogFilter();
+            }
+        }
+    }
+
+    public string CommandPreviewText
+    {
+        get
+        {
+            var exe = SelectedChannel.GetBootstrapperFileName(SelectedEdition);
+            var ids = GetSelectedComponentIds();
+            var langs = Languages.Where(l => l.IsSelected).Select(l => l.Code).ToArray();
+            if (langs.Length == 0) langs = ["en-US"];
+
+            var opts = new PipelineOptions(
+                LayoutPath: LayoutPath,
+                Channel: SelectedChannel,
+                Edition: SelectedEdition,
+                ComponentIds: [.. ids],
+                Languages: [.. langs],
+                IncludeRecommended: IncludeRecommended,
+                IncludeOptional: IncludeOptional,
+                Architecture: SelectedArchitecture,
+                RefreshBootstrapper: RefreshBootstrapper,
+                CreateConfigSnapshot: true,
+                RunLayoutUpdate: true,
+                KeepLayoutVersion: KeepLayoutVersion,
+                RunOfficialClean: AutoCleanAfterUpdate,
+                RunVerify: AutoVerifyAfterUpdate,
+                RunFixOnVerifyFailure: AutoFixOnVerifyFailure,
+                SyncResponseJsonAndOfflineKit: SyncOfflineKit,
+                PassiveMode: PassiveMode);
+
+            var args = LayoutPipelineService.BuildLayoutUpdateArguments(
+                opts,
+                ids.Count > 0 ? Path.Combine(LayoutPath, ".vslayout-studio.generated.vsconfig") : null);
+            return $"{exe} {string.Join(' ', args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a))}";
+        }
     }
 
     public bool PassiveMode
@@ -338,6 +474,129 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public void ScheduleLocalLayoutScan()
+    {
+        _localScanDebounceCts?.Cancel();
+        _localScanDebounceCts?.Dispose();
+        _localScanDebounceCts = new CancellationTokenSource();
+        var ct = _localScanDebounceCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(250, ct).ConfigureAwait(false);
+                if (!ct.IsCancellationRequested)
+                {
+                    await InspectLocalLayoutAsync(ct).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by newer path edit.
+            }
+        }, ct);
+    }
+
+    public async Task InspectLocalLayoutAsync(CancellationToken externalCt = default)
+    {
+        var pathSnapshot = LayoutPath?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(pathSnapshot))
+        {
+            return;
+        }
+
+        var (seq, coordCt) = _refreshCoordinator.BeginNext();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(coordCt, externalCt);
+        var ct = linked.Token;
+
+        try
+        {
+            var localState = await _inspector.InspectAsync(pathSnapshot, ct).ConfigureAwait(false);
+            if (!_refreshCoordinator.IsLatest(seq))
+            {
+                return;
+            }
+
+            var snapshots = _snapshotService.ListSnapshots(pathSnapshot);
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher is null || dispatcher.HasShutdownStarted)
+            {
+                return;
+            }
+
+            await dispatcher.InvokeAsync(() =>
+            {
+                if (!_refreshCoordinator.IsLatest(seq)) return;
+                ApplyLocalStateToUi(localState, snapshots);
+                StatusMessage = localState.Exists
+                    ? $"Scanned '{pathSnapshot}' ({LayoutInspector.FormatBytes(localState.TotalSizeBytes)})."
+                    : $"Folder '{pathSnapshot}' does not exist yet — ready to create a new layout.";
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by newer scan.
+        }
+        catch (Exception ex)
+        {
+            Log(StudioLogLevel.Warning, "Scan", $"Local scan skipped: {ex.Message}");
+        }
+    }
+
+    private void ApplyLocalStateToUi(LayoutState localState, ImmutableArray<ConfigSnapshotEntry> snapshots)
+    {
+        _localState = localState;
+
+        if (localState.DetectedEdition is VsEdition detectedEd)
+        {
+            SelectedEdition = detectedEd;
+        }
+
+        if (!string.IsNullOrWhiteSpace(localState.DetectedChannelId))
+        {
+            var matchedChannel = OfficialVsChannels.All.FirstOrDefault(c =>
+                string.Equals(c.ChannelId, localState.DetectedChannelId, StringComparison.OrdinalIgnoreCase));
+            if (matchedChannel is not null)
+            {
+                SelectedChannel = matchedChannel;
+            }
+        }
+
+        LocalVersionDisplay = localState.Exists
+            ? (localState.LocalProductVersion ?? "Detected (no manifest)")
+            : "New Layout";
+        LayoutSizeDisplay = LayoutInspector.FormatBytes(localState.TotalSizeBytes);
+        FreeDiskDisplay = localState.FreeDiskSpaceBytes >= 0
+            ? LayoutInspector.FormatBytes(localState.FreeDiskSpaceBytes)
+            : "Unavailable";
+        BootstrapperStatusDisplay = localState.BootstrapperPath is not null
+            ? $"v{localState.BootstrapperVersion ?? "?"} ({(localState.BootstrapperSignatureValid ? "Signed ✓" : "Unverified")})"
+            : "Will auto-download";
+
+        Archives.Clear();
+        foreach (var arch in localState.Archives) Archives.Add(arch);
+        PendingArchiveCount = localState.Archives.Length;
+
+        Snapshots.Clear();
+        foreach (var snap in snapshots) Snapshots.Add(snap);
+
+        if (_importedComponentIds.Count == 0 && !localState.ConfiguredComponentIds.IsEmpty)
+        {
+            foreach (var id in localState.ConfiguredComponentIds) _importedComponentIds.Add(id);
+        }
+
+        if (localState.Exists && !localState.ConfiguredLanguages.IsEmpty)
+        {
+            foreach (var langItem in Languages)
+            {
+                langItem.IsSelected = localState.ConfiguredLanguages.Contains(langItem.Code, StringComparer.OrdinalIgnoreCase);
+            }
+        }
+
+        OnPropertyChanged(nameof(CommandPreviewText));
+    }
+
     public async Task RefreshAllAsync()
     {
         var (seq, ct) = _refreshCoordinator.BeginNext();
@@ -365,32 +624,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _localState = await localTask;
             _liveCatalog = await catalogTask;
 
-            // Auto-detect edition & channel from existing layout if present
-            if (_localState.DetectedEdition is VsEdition detectedEd)
+            ApplyLocalStateToUi(_localState, _snapshotService.ListSnapshots(LayoutPath));
+            OnlineVersionDisplay = _liveCatalog.ChannelInfo.ProductDisplayVersion;
+
+            // Populate searchable catalog preserving current, imported, or detected selections
+            var currentSelections = GetSelectedComponentIds().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (currentSelections.Count == 0 && _importedComponentIds.Count > 0)
             {
-                SelectedEdition = detectedEd;
+                foreach (var id in _importedComponentIds) currentSelections.Add(id);
             }
 
-            LocalVersionDisplay = _localState.Exists
-                ? (_localState.LocalProductVersion ?? "Detected (no manifest)")
-                : "New Layout";
-            OnlineVersionDisplay = _liveCatalog.ChannelInfo.ProductDisplayVersion;
-            LayoutSizeDisplay = LayoutInspector.FormatBytes(_localState.TotalSizeBytes);
-            FreeDiskDisplay = _localState.FreeDiskSpaceBytes >= 0
-                ? LayoutInspector.FormatBytes(_localState.FreeDiskSpaceBytes)
-                : "Unavailable";
-            BootstrapperStatusDisplay = _localState.BootstrapperPath is not null
-                ? $"v{_localState.BootstrapperVersion ?? "?"} ({(_localState.BootstrapperSignatureValid ? "Signed ✓" : "Unverified")})"
-                : "Will auto-download";
-
-            Archives.Clear();
-            foreach (var arch in _localState.Archives) Archives.Add(arch);
-            PendingArchiveCount = _localState.Archives.Length;
-
-            Snapshots.Clear();
-            foreach (var snap in _snapshotService.ListSnapshots(LayoutPath)) Snapshots.Add(snap);
-
-            var preflight = await _inspector.BuildPreflightDiffAsync(_localState, _liveCatalog, ct);
+            var preflight = await _inspector.BuildPreflightDiffAsync(
+                _localState,
+                _liveCatalog,
+                ct,
+                currentSelections.Count > 0 ? currentSelections : null);
             if (!_refreshCoordinator.IsLatest(seq)) return;
 
             ReclaimableDisplay = LayoutInspector.FormatBytes(preflight.EstimatedReclaimableBytes);
@@ -400,13 +648,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             PreflightWarnings.Clear();
             foreach (var w in preflight.Warnings) PreflightWarnings.Add(w);
-
-            // Populate searchable catalog preserving current or detected selections
-            var currentSelections = GetSelectedComponentIds().ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if (currentSelections.Count == 0 && !_localState.ConfiguredComponentIds.IsEmpty)
-            {
-                foreach (var id in _localState.ConfiguredComponentIds) currentSelections.Add(id);
-            }
 
             RebuildMasterCatalog(_liveCatalog, currentSelections);
 
@@ -457,6 +698,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 langItem.IsSelected = parsed.Languages.Contains(langItem.Code, StringComparer.OrdinalIgnoreCase);
             }
 
+            _importedComponentIds = parsed.ComponentIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            OnPropertyChanged(nameof(CommandPreviewText));
+
             Log(StudioLogLevel.Success, "Import",
                 $"Imported '{Path.GetFileName(batFilePath)}': {parsed.ComponentIds.Length} component/workload IDs, Edition={parsed.DetectedEdition}.");
 
@@ -468,9 +712,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (_liveCatalog is not null)
             {
                 RunMigrationAnalysis(parsed.ComponentIds);
-                RebuildMasterCatalog(_liveCatalog, parsed.ComponentIds.ToHashSet(StringComparer.OrdinalIgnoreCase));
-                SelectedNavIndex = 1; // Jump to Workloads & Catalog to review drift report
+                RebuildMasterCatalog(_liveCatalog, _importedComponentIds);
             }
+            else
+            {
+                PopulateOfflineImportedItems(parsed.ComponentIds);
+            }
+
+            SelectedNavIndex = 1; // Jump to Components & Drift to review imported IDs
         }
         catch (Exception ex)
         {
@@ -483,6 +732,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         try
         {
             var ids = VsConfigSerializer.ReadVsConfigComponents(vsConfigPath);
+            _importedComponentIds = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            OnPropertyChanged(nameof(CommandPreviewText));
+
             Log(StudioLogLevel.Success, "Import", $"Imported {ids.Length} IDs from '{Path.GetFileName(vsConfigPath)}'.");
             if (_liveCatalog is null)
             {
@@ -492,9 +744,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (_liveCatalog is not null)
             {
                 RunMigrationAnalysis(ids);
-                RebuildMasterCatalog(_liveCatalog, ids.ToHashSet(StringComparer.OrdinalIgnoreCase));
-                SelectedNavIndex = 1;
+                RebuildMasterCatalog(_liveCatalog, _importedComponentIds);
             }
+            else
+            {
+                PopulateOfflineImportedItems(ids);
+            }
+
+            SelectedNavIndex = 1;
         }
         catch (Exception ex)
         {
@@ -548,7 +805,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         IsBusy = true;
         ProgressPercent = 5;
-        SelectedNavIndex = 3; // Switch to Live Console
+        LastExitCodeBanner = "Running: Initializing layout pipeline...";
+        SelectedNavIndex = 3; // Switch to Activity Log
 
         try
         {
@@ -565,20 +823,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 IncludeRecommended: IncludeRecommended,
                 IncludeOptional: IncludeOptional,
                 Architecture: SelectedArchitecture,
-                RefreshBootstrapper: true,
+                RefreshBootstrapper: RefreshBootstrapper,
                 CreateConfigSnapshot: true,
                 RunLayoutUpdate: true,
                 KeepLayoutVersion: KeepLayoutVersion,
                 RunOfficialClean: AutoCleanAfterUpdate,
                 RunVerify: AutoVerifyAfterUpdate,
                 RunFixOnVerifyFailure: AutoFixOnVerifyFailure,
-                SyncResponseJsonAndOfflineKit: true,
+                SyncResponseJsonAndOfflineKit: SyncOfflineKit,
                 PassiveMode: PassiveMode);
 
             var progress = new Progress<(int Percent, string Stage)>(p =>
             {
                 ProgressPercent = p.Percent;
                 StatusMessage = p.Stage;
+                LastExitCodeBanner = $"Running ({p.Percent}%): {p.Stage}";
             });
 
             var result = await _pipelineService.ExecuteAsync(_httpClient, options, _logChannel.Writer, progress, ct);
@@ -877,8 +1136,120 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private List<string> GetSelectedComponentIds() =>
-        _masterCatalogItems.Where(i => i.IsSelected).Select(i => i.Id).ToList();
+    private void PopulateOfflineImportedItems(IEnumerable<string> ids)
+    {
+        MigrationItems.Clear();
+        foreach (var id in ids)
+        {
+            MigrationItems.Add(new ComponentMigrationItem(
+                OriginalId: id,
+                Status: MigrationStatus.Valid,
+                SuggestedReplacementId: null,
+                DisplayName: id,
+                Reason: "Imported offline — click Refresh Online to validate against live catalog."));
+        }
+    }
+
+    private void ClearLogs()
+    {
+        lock (_logBufferLock)
+        {
+            _allLogs.Clear();
+        }
+        ConsoleLogs.Clear();
+        StatusMessage = "Activity log cleared.";
+    }
+
+    private void CopyLogsToClipboard()
+    {
+        var lines = ConsoleLogs.Select(e =>
+            $"{e.TimestampLocal:HH:mm:ss}  {e.LevelTag,-5}  [{e.Source}] {(ShowVerboseLogs && e.RawMessage is not null ? e.RawMessage : e.Message)}");
+        var text = string.Join(Environment.NewLine, lines);
+        if (!string.IsNullOrEmpty(text))
+        {
+            Clipboard.SetText(text);
+            StatusMessage = $"Copied {ConsoleLogs.Count} log line(s) to clipboard.";
+        }
+    }
+
+    private bool MatchesLogFilter(LogEntry entry)
+    {
+        if (!ShowVerboseLogs && entry.IsVerbose) return false;
+        if (ErrorsOnlyLogs && entry.Level is not (StudioLogLevel.Error or StudioLogLevel.Warning)) return false;
+
+        var q = LogSearchText.Trim();
+        if (q.Length > 0)
+        {
+            var body = ShowVerboseLogs && entry.RawMessage is not null ? entry.RawMessage : entry.Message;
+            return body.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                   entry.Source.Contains(q, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return true;
+    }
+
+    private void ApplyLogFilter()
+    {
+        LogEntry[] snapshot;
+        lock (_logBufferLock)
+        {
+            snapshot = [.. _allLogs];
+        }
+
+        ConsoleLogs.Clear();
+        foreach (var entry in snapshot)
+        {
+            if (MatchesLogFilter(entry))
+            {
+                ConsoleLogs.Add(entry);
+            }
+        }
+    }
+
+    public void SaveSettingsOnClose()
+    {
+        try
+        {
+            var proxy = new ProxySettings(
+                UseSystemProxy: UseSystemProxy,
+                CustomProxyUrl: string.IsNullOrWhiteSpace(CustomProxyUrl) ? null : CustomProxyUrl.Trim(),
+                Username: string.IsNullOrWhiteSpace(ProxyUsername) ? null : ProxyUsername.Trim(),
+                Password: string.IsNullOrWhiteSpace(ProxyPassword) ? null : ProxyPassword,
+                MaxRetries: Math.Clamp(MaxRetries, 0, 10));
+
+            var settings = new AppSettings(
+                DefaultLayoutPath: LayoutPath,
+                PreferredChannelKey: SelectedChannel.Key,
+                PreferredEdition: SelectedEdition,
+                ThemeMode: ThemeMode,
+                IncludeRecommended: IncludeRecommended,
+                IncludeOptional: IncludeOptional,
+                Architecture: SelectedArchitecture,
+                SelectedLanguages: [.. Languages.Where(l => l.IsSelected).Select(l => l.Code)],
+                SelectedComponentIds: [.. GetSelectedComponentIds()],
+                AutoCleanAfterUpdate: AutoCleanAfterUpdate,
+                AutoVerifyAfterUpdate: AutoVerifyAfterUpdate,
+                AutoFixOnVerifyFailure: AutoFixOnVerifyFailure,
+                KeepLayoutVersion: KeepLayoutVersion,
+                Proxy: proxy);
+
+            VsConfigSerializer.SaveSettingsAsync(_settingsPath, settings).GetAwaiter().GetResult();
+        }
+        catch
+        {
+            // Never block window close on settings persistence failure.
+        }
+    }
+
+    private List<string> GetSelectedComponentIds()
+    {
+        if (_masterCatalogItems.Count > 0)
+        {
+            return _masterCatalogItems.Where(i => i.IsSelected).Select(i => i.Id).ToList();
+        }
+
+        return [.. _importedComponentIds];
+    }
 
     private void ValidatePathHealth()
     {
@@ -931,6 +1302,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     foreach (var item in toAdd)
                     {
+                        if (!MatchesLogFilter(item)) continue;
                         ConsoleLogs.Add(item);
                         if (ConsoleLogs.Count > 1500)
                         {
@@ -950,6 +1322,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _localScanDebounceCts?.Cancel();
+        _localScanDebounceCts?.Dispose();
         _logPumpCts.Cancel();
         _logChannel.Writer.TryComplete();
         _activeOperationCts?.Cancel();
