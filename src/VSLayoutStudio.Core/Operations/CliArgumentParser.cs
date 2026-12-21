@@ -102,7 +102,7 @@ public static class CliArgumentParser
     }
 
     public static string GetHelpText() => """
-        VSLayout Studio v0.14.2+20261221 — 64-Bit Visual Studio Offline Layout Manager
+        VSLayout Studio v0.14.3+20261221 — 64-Bit Visual Studio Offline Layout Manager
         
         Usage:
           VSLayoutStudio.exe                       Launch the sleek Fluent WPF GUI

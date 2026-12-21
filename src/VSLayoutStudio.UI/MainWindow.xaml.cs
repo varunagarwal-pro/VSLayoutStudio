@@ -1,6 +1,8 @@
 using System.Collections.Specialized;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
 using VSLayoutStudio.Core.Models;
@@ -23,6 +25,11 @@ public partial class MainWindow : Window
         ProxyPasswordBox.Password = _viewModel.ProxyPassword;
 
         _viewModel.ConsoleLogs.CollectionChanged += ConsoleLogs_CollectionChanged;
+        SourceInitialized += (_, _) =>
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(handle)?.AddHook(WindowProc);
+        };
         Loaded += async (_, _) => await _viewModel.InspectLocalLayoutAsync();
         Closed += (_, _) =>
         {
@@ -261,4 +268,67 @@ public partial class MainWindow : Window
             MessageBoxButton.OK,
             MessageBoxImage.Error);
     }
+
+    // Properly constrains maximized borderless WindowChrome windows to the active monitor's
+    // taskbar work area so the bottom status bar and sidebar footer are never clipped.
+    private static IntPtr WindowProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WmGetMinMaxInfo = 0x0024;
+        const int MonitorDefaultToNearest = 0x00000002;
+
+        if (msg == WmGetMinMaxInfo)
+        {
+            var mmi = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            if (monitor != IntPtr.Zero)
+            {
+                var monitorInfo = new MonitorInfo { cbSize = Marshal.SizeOf<MonitorInfo>() };
+                if (GetMonitorInfo(monitor, ref monitorInfo))
+                {
+                    var work = monitorInfo.rcWork;
+                    var full = monitorInfo.rcMonitor;
+                    mmi.ptMaxPosition.x = Math.Abs(work.left - full.left);
+                    mmi.ptMaxPosition.y = Math.Abs(work.top - full.top);
+                    mmi.ptMaxSize.x = Math.Abs(work.right - work.left);
+                    mmi.ptMaxSize.y = Math.Abs(work.bottom - work.top);
+                }
+            }
+
+            Marshal.StructureToPtr(mmi, lParam, true);
+            handled = true;
+        }
+
+        return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointNative { public int x; public int y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RectNative { public int left; public int top; public int right; public int bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public PointNative ptReserved;
+        public PointNative ptMaxSize;
+        public PointNative ptMaxPosition;
+        public PointNative ptMinTrackSize;
+        public PointNative ptMaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MonitorInfo
+    {
+        public int cbSize;
+        public RectNative rcMonitor;
+        public RectNative rcWork;
+        public int dwFlags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MonitorInfo lpmi);
 }

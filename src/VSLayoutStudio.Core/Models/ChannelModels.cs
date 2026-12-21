@@ -27,6 +27,8 @@ public sealed record VsChannelDefinition(
     bool IsLtsc = false,
     bool IsPreview = false)
 {
+    public override string ToString() => DisplayName;
+
     public string GetBootstrapperFileName(VsEdition edition) => edition switch
     {
         VsEdition.Enterprise => "vs_enterprise.exe",

@@ -3,6 +3,16 @@
 All notable changes to **VSLayout Studio** are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.14.3] - 2026-12-21 (build 20261221)
+
+### Fixed
+* **Maximized Window Taskbar Clipping:** Added `WM_GETMINMAXINFO` handling so maximizing the borderless window respects the active monitor's taskbar work area (`rcWork`), removing the redundant `Margin="7"` workaround.
+* **Visual Studio Channel Dropdown Display:** Overrode `VsChannelDefinition.ToString()` to return `DisplayName` so the custom `ComboBox` template renders `"Visual Studio 2026 (18) — Stable"` instead of the raw record string.
+
+### Changed
+* Removed the `"64-bit · .NET 10 LTS · Concurrent"` line from the sidebar footer.
+* GitHub Releases now attach only the single `VSLayoutStudio-v0.14.3-windows-x64.zip` archive (with `LICENSE`, `CHANGELOG.md`, `README.md`, `SHA256SUMS.txt`, and `VSLayoutStudio.Core.pdb` bundled inside) plus the SignPath Foundation attribution line in release notes.
+
 ## [0.14.2] - 2026-12-21 (build 20261221)
 
 ### Fixed

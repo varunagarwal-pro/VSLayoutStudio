@@ -1,12 +1,12 @@
 <Project>
   <PropertyGroup>
-    <VersionPrefix>0.14.2</VersionPrefix>
+    <VersionPrefix>0.14.3</VersionPrefix>
     <BuildDate>20261221</BuildDate>
-    <Version>0.14.2</Version>
-    <AssemblyVersion>0.14.2.0</AssemblyVersion>
-    <FileVersion>0.14.2.0</FileVersion>
-    <InformationalVersion Condition="'$(SourceRevisionId)' != ''">0.14.2+$(BuildDate).$(SourceRevisionId)</InformationalVersion>
-    <InformationalVersion Condition="'$(SourceRevisionId)' == ''">0.14.2+$(BuildDate)</InformationalVersion>
+    <Version>0.14.3</Version>
+    <AssemblyVersion>0.14.3.0</AssemblyVersion>
+    <FileVersion>0.14.3.0</FileVersion>
+    <InformationalVersion Condition="'$(SourceRevisionId)' != ''">0.14.3+$(BuildDate).$(SourceRevisionId)</InformationalVersion>
+    <InformationalVersion Condition="'$(SourceRevisionId)' == ''">0.14.3+$(BuildDate)</InformationalVersion>
 
     <Product>VSLayout Studio</Product>
     <Company>Sentinel Labs</Company>
