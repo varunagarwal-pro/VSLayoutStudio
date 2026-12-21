@@ -71,9 +71,9 @@ cd VSLayoutStudio
 `build.ps1` runs the xUnit test suite and outputs the executable and SHA-256 checksum to:
 
 ```text
-dist\VSLayoutStudio-v0.14.0-win-x64\VSLayoutStudio.exe
-dist\VSLayoutStudio-v0.14.0-win-x64\VSLayoutStudio.exe.sha256
-dist\VSLayoutStudio-v0.14.0-win-x64\LICENSE
+dist\VSLayoutStudio-v0.14.1-win-x64\VSLayoutStudio.exe
+dist\VSLayoutStudio-v0.14.1-win-x64\VSLayoutStudio.exe.sha256
+dist\VSLayoutStudio-v0.14.1-win-x64\LICENSE
 ```
 
 To bundle the .NET 10 runtime for air-gapped machines (~60 MB):

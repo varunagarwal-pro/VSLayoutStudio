@@ -3,6 +3,12 @@
 All notable changes to **VSLayout Studio** are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.14.1] - 2026-12-21 (build 20261221)
+
+### Fixed
+* **VS 2026 Online Manifest Parsing:** Accepted `.vsman` (`VisualStudio.vsman`) catalog payloads inside Microsoft's `ChannelManifest.json`, fixing `Unable to locate Catalog.json payload URL inside ChannelManifest for 'VisualStudio.18.Release/...'`.
+* **Canonical Apache License 2.0:** Replaced `LICENSE` with the verbatim Apache-2.0 text so GitHub reports `Apache-2.0` instead of `NOASSERTION`.
+
 ## [0.14.0] - 2026-12-21 (build 20261221)
 
 ### Added

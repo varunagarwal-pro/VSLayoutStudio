@@ -89,7 +89,7 @@ public static class CrashLogger
         var entryAsm = Assembly.GetEntryAssembly() ?? typeof(CrashLogger).Assembly;
         var appVersion = entryAsm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
             ?? entryAsm.GetName().Version?.ToString()
-            ?? "0.14.0+20261221";
+            ?? "0.14.1+20261221";
 
         sb.AppendLine("========================================================================");
         sb.AppendLine("  VSLayout Studio — Crash Diagnostic Report");

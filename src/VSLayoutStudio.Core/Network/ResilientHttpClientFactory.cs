@@ -66,7 +66,7 @@ public static class ResilientHttpClientFactory
         };
 
         client.DefaultRequestHeaders.UserAgent.Clear();
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("VSLayoutStudio", "0.14.0+20261221"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("VSLayoutStudio", "0.14.1+20261221"));
         client.DefaultRequestVersion = HttpVersion.Version20;
         client.DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
 
