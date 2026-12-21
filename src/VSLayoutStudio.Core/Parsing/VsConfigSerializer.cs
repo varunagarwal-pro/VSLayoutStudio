@@ -110,9 +110,11 @@ public static class VsConfigSerializer
         root["installCatalogUri"] = ".\\Catalog.json";
         root["channelId"] = channelId;
         root["productId"] = productId;
-        root["channelUri"] = string.IsNullOrWhiteSpace(offlineChannelUri)
-            ? ".\\ChannelManifest.json"
-            : offlineChannelUri;
+        var resolvedChannelUri = !string.IsNullOrWhiteSpace(offlineChannelUri) &&
+                                 Uri.TryCreate(offlineChannelUri, UriKind.Absolute, out _)
+            ? offlineChannelUri
+            : new Uri(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(responseJsonPath)) ?? ".", "ChannelManifest.json")).AbsoluteUri;
+        root["channelUri"] = resolvedChannelUri;
         root["removeOos"] = removeOos;
         root["includeRecommended"] = includeRecommended;
 

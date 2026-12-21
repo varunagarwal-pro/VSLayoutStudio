@@ -3,6 +3,16 @@
 All notable changes to **VSLayout Studio** are documented in this file.
 This project adheres to [Semantic Versioning 2.0.0](https://semver.org/).
 
+## [0.14.2] - 2026-12-21 (build 20261221)
+
+### Fixed
+* **`response.json` `channelUri` Validation:** Always writes a valid absolute URI (`channel.ChannelUri`, falling back to `file:///` URI) instead of relative `.\ChannelManifest.json` or omitting it, fixing Visual Studio Installer errors `'.\ChannelManifest.json' is an invalid URI for '--channelUri'` and `'--channelUri is required with --installChannelUri'`.
+* **Dashboard Buttons & Live Feedback:** **Refresh Online** now displays immediate `Fetching...` / error states on **Dashboard**; **Clean**, **Verify**, and **Fix** switch to **Activity Log** with live progress banners.
+* **UI Wiring Audit Fixes (`W1–W5`):** Added missing **Arch** (`x64` / `arm64` / `all`) dropdown on **Dashboard**, confirmation dialog before **Purge Selected Orphans**, stale state reset when switching channels, live `CommandPreviewText` updates on catalog selection changes, and clipboard copy confirmation.
+
+### Changed
+* Renamed the first sidebar tab from `Overview & Update` to `Dashboard`.
+
 ## [0.14.1] - 2026-12-21 (build 20261221)
 
 ### Fixed

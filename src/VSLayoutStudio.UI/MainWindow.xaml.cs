@@ -52,6 +52,36 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(_viewModel.CommandPreviewText))
         {
             Clipboard.SetText(_viewModel.CommandPreviewText);
+            _viewModel.NotifyStatus("Command line copied to clipboard.");
+        }
+    }
+
+    private async void PurgeOrphans_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var count = _viewModel.GetSelectedOrphanCount();
+            if (count == 0)
+            {
+                _viewModel.NotifyStatus("No orphan folders selected for deletion.");
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                this,
+                $"Permanently delete {count} selected orphan folder(s) from '{_viewModel.LayoutPath}'?\n\nThis cannot be undone.",
+                "Confirm Orphan Purge",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                await _viewModel.DeleteSelectedOrphansAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            HandleUiActionError("Purge Orphans", ex);
         }
     }
 

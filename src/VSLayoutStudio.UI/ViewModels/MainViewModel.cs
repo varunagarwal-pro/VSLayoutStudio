@@ -166,7 +166,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ValidatePathHealth();
     }
 
-    public string AppVersionDisplay => "v0.14.1+20261221";
+    public string AppVersionDisplay => "v0.14.2+20261221";
     public ImmutableArray<VsChannelDefinition> AvailableChannels => OfficialVsChannels.All;
     public Array AvailableEditions => Enum.GetValues<VsEdition>();
     public Array AvailableArchitectures => Enum.GetValues<LayoutArchitecture>();
@@ -228,6 +228,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _selectedChannel, value))
             {
+                OnlineVersionDisplay = "Not fetched";
+                PreflightSummary = "Channel changed — click Refresh Online to compare against this channel.";
                 OnPropertyChanged(nameof(CommandPreviewText));
             }
         }
@@ -602,6 +604,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var (seq, ct) = _refreshCoordinator.BeginNext();
         IsBusy = true;
         ProgressPercent = 15;
+        OnlineVersionDisplay = "Fetching...";
+        PreflightSummary = $"Querying '{SelectedChannel.DisplayName}'...";
         StatusMessage = "Inspecting local layout and fetching live Microsoft catalog in parallel...";
         Log(StudioLogLevel.Info, "Refresh", $"Scanning '{LayoutPath}' and querying '{SelectedChannel.DisplayName}'...");
 
@@ -666,6 +670,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            OnlineVersionDisplay = "Error";
+            PreflightSummary = $"Refresh failed: {ex.Message}";
             StatusMessage = $"Refresh failed: {ex.Message}";
             Log(StudioLogLevel.Error, "Refresh", ex.Message);
         }
@@ -870,7 +876,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         IsBusy = true;
         ProgressPercent = 25;
+        LastExitCodeBanner = "Running: Official Microsoft --clean across archived catalogs...";
         StatusMessage = "Running official Microsoft --clean across archived catalogs...";
+        SelectedNavIndex = 3;
 
         try
         {
@@ -919,7 +927,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task DeleteSelectedOrphansAsync()
+    public Task DeleteSelectedOrphansAsync() => DeleteSelectedOrphansInternalAsync();
+
+    public int GetSelectedOrphanCount() => Orphans.Count(o => o.IsSelected);
+
+    public void NotifyStatus(string message) => StatusMessage = message;
+
+    private async Task DeleteSelectedOrphansInternalAsync()
     {
         var chosen = Orphans.Where(o => o.IsSelected).Select(o => o.Entry).ToArray();
         if (chosen.Length == 0) return;
@@ -950,7 +964,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private async Task RunMaintenanceAsync(bool fix)
     {
         IsBusy = true;
-        StatusMessage = fix ? "Running --fix payload repair..." : "Running --verify integrity check...";
+        ProgressPercent = 20;
+        var label = fix ? "Running --fix payload repair..." : "Running --verify integrity check...";
+        LastExitCodeBanner = label;
+        StatusMessage = label;
+        SelectedNavIndex = 3;
 
         try
         {
@@ -1097,13 +1115,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         _masterCatalogItems.Clear();
         foreach (var pkg in catalog.Workloads)
-            _masterCatalogItems.Add(new SelectableCatalogItem(pkg, selectedIds.Contains(pkg.Id)));
+            AddCatalogItem(pkg, selectedIds.Contains(pkg.Id));
         foreach (var pkg in catalog.ComponentGroups)
-            _masterCatalogItems.Add(new SelectableCatalogItem(pkg, selectedIds.Contains(pkg.Id)));
+            AddCatalogItem(pkg, selectedIds.Contains(pkg.Id));
         foreach (var pkg in catalog.Components)
-            _masterCatalogItems.Add(new SelectableCatalogItem(pkg, selectedIds.Contains(pkg.Id)));
+            AddCatalogItem(pkg, selectedIds.Contains(pkg.Id));
 
         ApplyCatalogFilter();
+    }
+
+    private void AddCatalogItem(CatalogPackage pkg, bool isSelected)
+    {
+        var item = new SelectableCatalogItem(pkg, isSelected);
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SelectableCatalogItem.IsSelected))
+            {
+                OnPropertyChanged(nameof(CommandPreviewText));
+            }
+        };
+        _masterCatalogItems.Add(item);
     }
 
     private void ApplyCatalogFilter()

@@ -28,7 +28,7 @@ VSLayout Studio puts all of those options into a single Windows GUI so you can s
 
 The app is split into five focused tabs:
 
-- **Overview & Update**
+- **Dashboard**
   - Auto-scans your layout folder on startup and whenever you pick or type a new path, updating local version, edition, channel, disk usage, pending archives, free space, and bootstrapper status immediately.
   - Warns about paths of 80 characters or longer (Microsoft's limit), missing Administrator elevation, low disk space, and running Visual Studio processes.
   - Direct buttons for **Update Layout**, **Refresh Online**, **Verify**, **Fix**, and **Clean**, plus toggles for every pipeline option (including refreshing the bootstrapper and generating the offline kit).
@@ -71,9 +71,9 @@ cd VSLayoutStudio
 `build.ps1` runs the xUnit test suite and outputs the executable and SHA-256 checksum to:
 
 ```text
-dist\VSLayoutStudio-v0.14.1-win-x64\VSLayoutStudio.exe
-dist\VSLayoutStudio-v0.14.1-win-x64\VSLayoutStudio.exe.sha256
-dist\VSLayoutStudio-v0.14.1-win-x64\LICENSE
+dist\VSLayoutStudio-v0.14.2-win-x64\VSLayoutStudio.exe
+dist\VSLayoutStudio-v0.14.2-win-x64\VSLayoutStudio.exe.sha256
+dist\VSLayoutStudio-v0.14.2-win-x64\LICENSE
 ```
 
 To bundle the .NET 10 runtime for air-gapped machines (~60 MB):

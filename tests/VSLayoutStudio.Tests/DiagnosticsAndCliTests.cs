@@ -100,6 +100,8 @@ public sealed class DiagnosticsAndCliTests
 
             var respText = await File.ReadAllTextAsync(kit.ResponseJsonPath);
             Assert.Contains("\"removeOos\": true", respText);
+            Assert.DoesNotContain("\"channelUri\": \".\\\\ChannelManifest.json\"", respText);
+            Assert.Contains("\"channelUri\": \"https://", respText);
         }
         finally
         {
