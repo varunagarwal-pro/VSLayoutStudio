@@ -106,4 +106,19 @@ public sealed class DiagnosticsAndCliTests
             Directory.Delete(tempLayout, recursive: true);
         }
     }
+    [Fact]
+    public void CrashLogger_WritesStructuredCrashReportWithInnerException()
+    {
+        var inner = new InvalidOperationException("Simulated inner failure");
+        var outer = new Exception("Simulated startup failure", inner);
+
+        var logPath = CrashLogger.WriteCrashLog("UnitTest", outer, ["--silent"]);
+        Assert.True(File.Exists(logPath));
+
+        var content = File.ReadAllText(logPath);
+        Assert.Contains("VSLayout Studio — Crash Diagnostic Report", content);
+        Assert.Contains("Simulated startup failure", content);
+        Assert.Contains("Simulated inner failure", content);
+        Assert.Contains("--silent", content);
+    }
 }

@@ -8,6 +8,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RootNamespace>VSLayoutStudio.UI</RootNamespace>
     <AssemblyName>VSLayoutStudio</AssemblyName>
+    <ApplicationIcon>Assets\VSLayoutStudio.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>VSLayoutStudio.UI.Program</StartupObject>
 
@@ -19,6 +20,11 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\logo.png" />
+    <Resource Include="Assets\VSLayoutStudio.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\VSLayoutStudio.Core\VSLayoutStudio.Core.csproj" />

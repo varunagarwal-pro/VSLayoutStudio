@@ -8,7 +8,8 @@ namespace VSLayoutStudio.Core.Operations;
 
 /// <summary>
 /// Decodes official Microsoft Visual Studio Installer return codes, extracts error findings
-/// from %TEMP%\dd_*.log files, and packages a 1-click Support Bundle (.zip).
+/// from %TEMP%\dd_*.log files, and packages a 1-click Support Bundle (.zip) including
+/// VSLayout Studio crash logs.
 /// </summary>
 public static class DiagnosticsService
 {
@@ -147,7 +148,33 @@ public static class DiagnosticsService
                 }
                 includedFiles++;
 
-                // 2) Include layout metadata files (non-sensitive JSON configs only)
+                // 2) Include recent VSLayout Studio crash logs
+                var crashDir = CrashLogger.GetLogDirectory();
+                if (Directory.Exists(crashDir))
+                {
+                    var crashFiles = Directory.EnumerateFiles(crashDir, "*.log")
+                        .OrderByDescending(File.GetLastWriteTimeUtc)
+                        .Take(10);
+
+                    foreach (var crashFile in crashFiles)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        try
+                        {
+                            var entry = zip.CreateEntry($"crash-logs/{Path.GetFileName(crashFile)}", CompressionLevel.Optimal);
+                            await using var src = new FileStream(crashFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            await using var dst = entry.Open();
+                            await src.CopyToAsync(dst, cancellationToken).ConfigureAwait(false);
+                            includedFiles++;
+                        }
+                        catch
+                        {
+                            // Skip inaccessible log file.
+                        }
+                    }
+                }
+
+                // 3) Include layout metadata files (non-sensitive JSON configs only)
                 if (!string.IsNullOrWhiteSpace(layoutPath) && Directory.Exists(layoutPath))
                 {
                     string[] metaFiles = ["layout.json", "response.json", "layout.vsconfig", "ChannelManifest.json"];
@@ -162,7 +189,7 @@ public static class DiagnosticsService
                     }
                 }
 
-                // 3) Include recent %TEMP%\dd_*.log files (last 24 hours, max 15 files)
+                // 4) Include recent %TEMP%\dd_*.log files (last 24 hours, max 15 files)
                 var cutoffUtc = DateTime.UtcNow.AddHours(-24);
                 var tempDir = Path.GetTempPath();
                 if (Directory.Exists(tempDir))

@@ -171,8 +171,7 @@ public sealed class BootstrapperService
                 return false;
             }
 
-            using var cert = X509CertificateLoader.LoadCertificateFromFile(filePath);
-            return cert.Subject.Contains("Microsoft Corporation", StringComparison.OrdinalIgnoreCase);
+            return WinTrustNative.HasSignerSubject(filePath, "Microsoft Corporation");
         }
         catch
         {
@@ -190,6 +189,10 @@ public sealed class BootstrapperService
         private const uint WtdChoiceFile = 1;
         private const uint WtdStateActionVerify = 1;
         private const uint WtdStateActionClose = 2;
+
+        private const int CertQueryObjectFile = 1;
+        private const int CertQueryContentFlagPkcs7SignedEmbedded = 1 << 10;
+        private const int CertQueryFormatFlagBinary = 1 << 1;
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct WinTrustFileInfo
@@ -220,6 +223,29 @@ public sealed class BootstrapperService
 
         [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
         private static extern uint WinVerifyTrust(IntPtr hwnd, ref Guid pgActionID, ref WinTrustData pWVTData);
+
+        [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CryptQueryObject(
+            int dwObjectType,
+            [MarshalAs(UnmanagedType.LPWStr)] string pvObject,
+            int dwExpectedContentTypeFlags,
+            int dwExpectedFormatTypeFlags,
+            int dwFlags,
+            out int pdwMsgAndCertEncodingType,
+            out int pdwContentType,
+            out int pdwFormatType,
+            out IntPtr phCertStore,
+            out IntPtr phMsg,
+            out IntPtr ppvContext);
+
+        [DllImport("crypt32.dll", SetLastError = true)]
+        private static extern IntPtr CertEnumCertificatesInStore(IntPtr hCertStore, IntPtr pPrevCertContext);
+
+        [DllImport("crypt32.dll", SetLastError = true)]
+        private static extern bool CertCloseStore(IntPtr hCertStore, int dwFlags);
+
+        [DllImport("crypt32.dll", SetLastError = true)]
+        private static extern bool CryptMsgClose(IntPtr hCryptMsg);
 
         public static bool VerifyEmbeddedSignature(string filePath)
         {
@@ -257,6 +283,55 @@ public sealed class BootstrapperService
             finally
             {
                 Marshal.FreeHGlobal(fileInfoPtr);
+            }
+        }
+
+        /// <summary>
+        /// Extracts embedded PKCS#7 Authenticode certificates from a signed Windows PE binary
+        /// via CryptQueryObject (unlike X509CertificateLoader.LoadCertificateFromFile which only
+        /// accepts standalone .cer/.pem files and fails on PE executables).
+        /// </summary>
+        public static bool HasSignerSubject(string filePath, string expectedSubjectSubstring)
+        {
+            IntPtr hStore = IntPtr.Zero;
+            IntPtr hMsg = IntPtr.Zero;
+
+            try
+            {
+                var ok = CryptQueryObject(
+                    CertQueryObjectFile,
+                    filePath,
+                    CertQueryContentFlagPkcs7SignedEmbedded,
+                    CertQueryFormatFlagBinary,
+                    0,
+                    out _,
+                    out _,
+                    out _,
+                    out hStore,
+                    out hMsg,
+                    out _);
+
+                if (!ok || hStore == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                var certPtr = IntPtr.Zero;
+                while ((certPtr = CertEnumCertificatesInStore(hStore, certPtr)) != IntPtr.Zero)
+                {
+                    using var cert = new X509Certificate2(certPtr);
+                    if (cert.Subject.Contains(expectedSubjectSubstring, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+            finally
+            {
+                if (hStore != IntPtr.Zero) CertCloseStore(hStore, 0);
+                if (hMsg != IntPtr.Zero) CryptMsgClose(hMsg);
             }
         }
     }

@@ -90,7 +90,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             "settings.json");
 
         var settings = VsConfigSerializer.LoadSettings(_settingsPath);
-        _layoutPath = settings.DefaultLayoutPath;
+        var proxy = settings.Proxy ?? new ProxySettings();
+        var savedLangs = settings.SelectedLanguages.IsDefaultOrEmpty
+            ? ImmutableArray.Create("en-US")
+            : settings.SelectedLanguages;
+
+        _layoutPath = string.IsNullOrWhiteSpace(settings.DefaultLayoutPath) ? @"D:\Download\Visual" : settings.DefaultLayoutPath;
         _selectedEdition = settings.PreferredEdition;
         _selectedArchitecture = settings.Architecture;
         _includeRecommended = settings.IncludeRecommended;
@@ -99,16 +104,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _autoVerifyAfterUpdate = settings.AutoVerifyAfterUpdate;
         _autoFixOnVerifyFailure = settings.AutoFixOnVerifyFailure;
         _keepLayoutVersion = settings.KeepLayoutVersion;
-        _themeMode = settings.ThemeMode;
-        _useSystemProxy = settings.Proxy.UseSystemProxy;
-        _customProxyUrl = settings.Proxy.CustomProxyUrl ?? string.Empty;
-        _proxyUsername = settings.Proxy.Username ?? string.Empty;
-        _proxyPassword = settings.Proxy.Password ?? string.Empty;
-        _maxRetries = settings.Proxy.MaxRetries;
+        _themeMode = string.IsNullOrWhiteSpace(settings.ThemeMode) ? "Dark" : settings.ThemeMode;
+        _useSystemProxy = proxy.UseSystemProxy;
+        _customProxyUrl = proxy.CustomProxyUrl ?? string.Empty;
+        _proxyUsername = proxy.Username ?? string.Empty;
+        _proxyPassword = proxy.Password ?? string.Empty;
+        _maxRetries = proxy.MaxRetries;
 
         _selectedChannel = OfficialVsChannels.FindByChannelIdOrDefault(settings.PreferredChannelKey);
         _isElevated = LayoutInspector.IsProcessElevated();
-        _httpClient = ResilientHttpClientFactory.Create(settings.Proxy);
+        _httpClient = ResilientHttpClientFactory.Create(proxy);
 
         _pipelineService = new LayoutPipelineService(
             _lockManager,
@@ -119,7 +124,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         foreach (var (code, name) in OfficialVsChannels.SupportedLanguages)
         {
-            var isSel = settings.SelectedLanguages.Contains(code, StringComparer.OrdinalIgnoreCase);
+            var isSel = savedLangs.Contains(code, StringComparer.OrdinalIgnoreCase);
             Languages.Add(new SelectableLanguageItem(code, name, isSel));
         }
 
@@ -915,8 +920,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     }
                 }
 
+                var dispatcher = Application.Current?.Dispatcher;
+                if (dispatcher is null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+                {
+                    break;
+                }
+
                 var toAdd = batch.ToArray();
-                await Application.Current.Dispatcher.InvokeAsync(() =>
+                await dispatcher.InvokeAsync(() =>
                 {
                     foreach (var item in toAdd)
                     {

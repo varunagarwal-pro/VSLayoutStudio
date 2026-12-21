@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using VSLayoutStudio.Core.Operations;
 
 namespace VSLayoutStudio.UI.ViewModels;
 
@@ -40,9 +41,13 @@ public sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) 
 }
 
 /// <summary>
-/// Re-entrancy-safe async command preventing accidental double-click races on buttons.
+/// Re-entrancy-safe async command preventing accidental double-click races on buttons
+/// and catching unhandled exceptions so async void execution never crashes the UI process.
 /// </summary>
-public sealed class AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canExecute = null) : ICommand
+public sealed class AsyncRelayCommand(
+    Func<Task> executeAsync,
+    Func<bool>? canExecute = null,
+    Action<Exception>? onError = null) : ICommand
 {
     private int _isExecuting;
 
@@ -66,6 +71,11 @@ public sealed class AsyncRelayCommand(Func<Task> executeAsync, Func<bool>? canEx
         try
         {
             await executeAsync();
+        }
+        catch (Exception ex)
+        {
+            _ = CrashLogger.WriteCrashLog("AsyncRelayCommand.Execute", ex);
+            onError?.Invoke(ex);
         }
         finally
         {

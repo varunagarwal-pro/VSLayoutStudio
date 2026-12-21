@@ -10,6 +10,10 @@
         WindowStartupLocation="CenterScreen"
         WindowStyle="None"
         AllowsTransparency="False"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Arial"
+        FontSize="13"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        Icon="pack://application:,,,/VSLayoutStudio;component/Assets/VSLayoutStudio.ico"
         Background="{DynamicResource BgCanvasBrush}">
 
     <WindowChrome.WindowChrome>
@@ -47,10 +51,9 @@
 
                     <!-- Brand Header -->
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,4,0,26">
-                        <Border Width="38" Height="38" CornerRadius="10" Background="{DynamicResource PrimaryGradientBrush}">
-                            <TextBlock Text="VS" Foreground="#FFFFFF" FontWeight="Bold" FontSize="15"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        <Image Source="pack://application:,,,/VSLayoutStudio;component/Assets/logo.png"
+                               Width="38" Height="38"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                             <TextBlock Text="VSLayout Studio" FontSize="15.5" FontWeight="Bold"
                                        Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -419,7 +422,7 @@
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="*" />
                                         <DataGridTextColumn Header="Archive GUID" Binding="{Binding GuidFolderName}" Width="1.6*" />
-                                        <DataGridTextColumn Header="Modified (UTC)" Binding="{Binding LastModifiedUtc, StringFormat=yyyy-MM-dd HH:mm}" Width="140" />
+                                        <DataGridTextColumn Header="Modified (UTC)" Binding="{Binding LastModifiedUtc, StringFormat='{}{0:yyyy-MM-dd HH:mm}'}" Width="140" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
@@ -525,8 +528,8 @@
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" Margin="0,1">
-                                                <TextBlock Text="{Binding TimestampUtc, StringFormat=[HH:mm:ss] }" Foreground="#64748B" />
-                                                <TextBlock Text="{Binding Source, StringFormat=[{0}] }" Foreground="#38BDF8" />
+                                                <TextBlock Text="{Binding TimestampUtc, StringFormat='[{0:HH:mm:ss}] '}" Foreground="#64748B" />
+                                                <TextBlock Text="{Binding Source, StringFormat='[{0}] '}" Foreground="#38BDF8" />
                                                 <TextBlock Text="{Binding Message}" Foreground="#E2E8F0" />
                                             </StackPanel>
                                         </DataTemplate>

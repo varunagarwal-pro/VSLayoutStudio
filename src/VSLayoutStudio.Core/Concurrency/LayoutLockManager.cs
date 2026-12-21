@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -7,13 +8,15 @@ namespace VSLayoutStudio.Core.Concurrency;
 /// <summary>
 /// Provides two-level race-condition-free locking for Visual Studio layout mutations:
 /// 1) In-process async SemaphoreSlim(1, 1) keyed by normalized layout path.
-/// 2) Cross-process named OS Mutex so two running instances of VSLayoutStudio.exe
-///    cannot corrupt or contend on the same layout directory simultaneously.
+/// 2) Cross-process exclusive OS lock file (FileShare.None + DeleteOnClose) so two running
+///    instances of VSLayoutStudio.exe cannot contend on the same layout directory simultaneously.
+///    Unlike System.Threading.Mutex, OS file locks have zero thread affinity and are safe across
+///    async/await continuations while still being auto-released by the OS kernel on process crash.
 /// </summary>
 public sealed class LayoutLockManager : IDisposable
 {
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _inProcessLocks =
-        new(StringComparer.OrdinalIgnoreCase);
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     private int _disposed;
 
@@ -26,8 +29,9 @@ public sealed class LayoutLockManager : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(layoutPath);
 
         var normalizedPath = NormalizePath(layoutPath);
-        var semaphore = _inProcessLocks.GetOrAdd(normalizedPath, _ => new SemaphoreSlim(1, 1));
+        var semaphore = _inProcessLocks.GetOrAdd(normalizedPath, static _ => new SemaphoreSlim(1, 1));
         var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(30);
+        var sw = Stopwatch.StartNew();
 
         var acquiredInProcess = await semaphore.WaitAsync(effectiveTimeout, cancellationToken)
             .ConfigureAwait(false);
@@ -37,43 +41,60 @@ public sealed class LayoutLockManager : IDisposable
                 $"Another operation is already modifying layout '{normalizedPath}'. Wait for it to finish and retry.");
         }
 
-        Mutex? crossProcessMutex = null;
-        var acquiredCrossProcess = false;
-
+        FileStream? lockFileStream = null;
         try
         {
-            var mutexName = BuildMutexName(normalizedPath);
-            crossProcessMutex = new Mutex(initiallyOwned: false, name: mutexName);
-
-            // Acquire named OS mutex on a dedicated background task to avoid blocking caller thread
-            // and handle AbandonedMutexException gracefully if a previous process crashed.
-            acquiredCrossProcess = await Task.Run(() =>
+            var lockFilePath = BuildLockFilePath(normalizedPath);
+            var lockDir = Path.GetDirectoryName(lockFilePath);
+            if (!string.IsNullOrEmpty(lockDir))
             {
+                Directory.CreateDirectory(lockDir);
+            }
+
+            while (true)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 try
                 {
-                    return crossProcessMutex.WaitOne(effectiveTimeout);
-                }
-                catch (AbandonedMutexException)
-                {
-                    return true;
-                }
-            }, cancellationToken).ConfigureAwait(false);
+                    lockFileStream = new FileStream(
+                        lockFilePath,
+                        FileMode.OpenOrCreate,
+                        FileAccess.ReadWrite,
+                        FileShare.None,
+                        bufferSize: 1,
+                        FileOptions.DeleteOnClose);
 
-            if (!acquiredCrossProcess)
+                    var ownerInfo = Encoding.UTF8.GetBytes($"PID={Environment.ProcessId};UTC={DateTimeOffset.UtcNow:O}");
+                    lockFileStream.SetLength(0);
+                    lockFileStream.Write(ownerInfo, 0, ownerInfo.Length);
+                    lockFileStream.Flush();
+                    break;
+                }
+                catch (IOException) when (sw.Elapsed < effectiveTimeout)
+                {
+                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                }
+                catch (UnauthorizedAccessException) when (sw.Elapsed < effectiveTimeout)
+                {
+                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            if (lockFileStream is null)
             {
                 throw new TimeoutException(
                     $"Another running instance of VSLayout Studio currently holds the lock for '{normalizedPath}'.");
             }
 
-            return new LayoutLockLease(semaphore, crossProcessMutex);
+            return new LayoutLockLease(semaphore, lockFileStream);
         }
         catch
         {
-            if (acquiredCrossProcess && crossProcessMutex is not null)
+            if (lockFileStream is not null)
             {
-                try { crossProcessMutex.ReleaseMutex(); } catch { /* best-effort */ }
+                try { lockFileStream.Dispose(); } catch { /* best-effort */ }
             }
-            crossProcessMutex?.Dispose();
             semaphore.Release();
             throw;
         }
@@ -87,6 +108,13 @@ public sealed class LayoutLockManager : IDisposable
         var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath.ToUpperInvariant()));
         var shortHash = Convert.ToHexString(hashBytes)[..16];
         return $"Local\\VSLayoutStudio_LayoutLock_{shortHash}";
+    }
+
+    public static string BuildLockFilePath(string normalizedPath)
+    {
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalizedPath.ToUpperInvariant()));
+        var shortHash = Convert.ToHexString(hashBytes)[..16];
+        return Path.Combine(Path.GetTempPath(), "VSLayoutStudio", "Locks", $"layout_{shortHash}.lock");
     }
 
     public void Dispose()
@@ -103,7 +131,7 @@ public sealed class LayoutLockManager : IDisposable
         _inProcessLocks.Clear();
     }
 
-    private sealed class LayoutLockLease(SemaphoreSlim semaphore, Mutex mutex) : IAsyncDisposable
+    private sealed class LayoutLockLease(SemaphoreSlim semaphore, FileStream lockFileStream) : IAsyncDisposable
     {
         private int _released;
 
@@ -116,15 +144,14 @@ public sealed class LayoutLockManager : IDisposable
 
             try
             {
-                mutex.ReleaseMutex();
+                lockFileStream.Dispose();
             }
-            catch (ApplicationException)
+            catch
             {
-                // Released on a different thread or already released; safe fallback.
+                // Best-effort handle release.
             }
             finally
             {
-                mutex.Dispose();
                 semaphore.Release();
             }
 

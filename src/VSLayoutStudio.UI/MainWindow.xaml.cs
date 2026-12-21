@@ -1,6 +1,7 @@
 using System.Windows;
 using Microsoft.Win32;
 using VSLayoutStudio.Core.Models;
+using VSLayoutStudio.Core.Operations;
 using VSLayoutStudio.UI.ViewModels;
 
 namespace VSLayoutStudio.UI;
@@ -46,77 +47,123 @@ public partial class MainWindow : Window
 
     private async void ImportBat_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        try
         {
-            Title = "Import Legacy Download.bat or VS_Components.txt",
-            Filter = "Batch & Component Lists (*.bat;*.cmd;*.txt)|*.bat;*.cmd;*.txt|All Files (*.*)|*.*"
-        };
+            var dialog = new OpenFileDialog
+            {
+                Title = "Import Legacy Download.bat or VS_Components.txt",
+                Filter = "Batch & Component Lists (*.bat;*.cmd;*.txt)|*.bat;*.cmd;*.txt|All Files (*.*)|*.*"
+            };
 
-        if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(this) == true)
+            {
+                await _viewModel.ImportLegacyScriptAsync(dialog.FileName);
+            }
+        }
+        catch (Exception ex)
         {
-            await _viewModel.ImportLegacyScriptAsync(dialog.FileName);
+            HandleUiActionError("Import Script", ex);
         }
     }
 
     private async void ImportVsConfig_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        try
         {
-            Title = "Import Visual Studio Configuration (.vsconfig)",
-            Filter = "VS Config (*.vsconfig)|*.vsconfig|JSON Files (*.json)|*.json|All Files (*.*)|*.*"
-        };
+            var dialog = new OpenFileDialog
+            {
+                Title = "Import Visual Studio Configuration (.vsconfig)",
+                Filter = "VS Config (*.vsconfig)|*.vsconfig|JSON Files (*.json)|*.json|All Files (*.*)|*.*"
+            };
 
-        if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(this) == true)
+            {
+                await _viewModel.ImportVsConfigAsync(dialog.FileName);
+            }
+        }
+        catch (Exception ex)
         {
-            await _viewModel.ImportVsConfigAsync(dialog.FileName);
+            HandleUiActionError("Import .vsconfig", ex);
         }
     }
 
     private async void ExportVsConfig_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog
+        try
         {
-            Title = "Export Validated .vsconfig",
-            FileName = "layout.vsconfig",
-            Filter = "VS Config (*.vsconfig)|*.vsconfig"
-        };
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Validated .vsconfig",
+                FileName = "layout.vsconfig",
+                Filter = "VS Config (*.vsconfig)|*.vsconfig"
+            };
 
-        if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(this) == true)
+            {
+                await _viewModel.ExportVsConfigAsync(dialog.FileName);
+            }
+        }
+        catch (Exception ex)
         {
-            await _viewModel.ExportVsConfigAsync(dialog.FileName);
+            HandleUiActionError("Export .vsconfig", ex);
         }
     }
 
     private async void ExportSupportBundle_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog
+        try
         {
-            Title = "Save Diagnostics Support Bundle",
-            FileName = $"VSLayoutStudio-Support-{DateTime.Now:yyyyMMdd-HHmm}.zip",
-            Filter = "ZIP Archive (*.zip)|*.zip"
-        };
+            var dialog = new SaveFileDialog
+            {
+                Title = "Save Diagnostics Support Bundle",
+                FileName = $"VSLayoutStudio-Support-{DateTime.Now:yyyyMMdd-HHmm}.zip",
+                Filter = "ZIP Archive (*.zip)|*.zip"
+            };
 
-        if (dialog.ShowDialog(this) == true)
+            if (dialog.ShowDialog(this) == true)
+            {
+                await _viewModel.ExportSupportBundleAsync(dialog.FileName);
+            }
+        }
+        catch (Exception ex)
         {
-            await _viewModel.ExportSupportBundleAsync(dialog.FileName);
+            HandleUiActionError("Export Support Bundle", ex);
         }
     }
 
     private async void RestoreSnapshot_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ConfigSnapshotEntry snapshot })
+        try
         {
-            var confirm = MessageBox.Show(
-                this,
-                $"Restore configuration snapshot '{snapshot.SnapshotId}' ({snapshot.CapturedFiles.Length} files) into '{_viewModel.LayoutPath}'?",
-                "Confirm Rollback",
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (confirm == MessageBoxResult.Yes)
+            if (sender is FrameworkElement { DataContext: ConfigSnapshotEntry snapshot })
             {
-                await _viewModel.RestoreSnapshotAsync(snapshot);
+                var confirm = MessageBox.Show(
+                    this,
+                    $"Restore configuration snapshot '{snapshot.SnapshotId}' ({snapshot.CapturedFiles.Length} files) into '{_viewModel.LayoutPath}'?",
+                    "Confirm Rollback",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+
+                if (confirm == MessageBoxResult.Yes)
+                {
+                    await _viewModel.RestoreSnapshotAsync(snapshot);
+                }
             }
         }
+        catch (Exception ex)
+        {
+            HandleUiActionError("Restore Snapshot", ex);
+        }
+    }
+
+    private void HandleUiActionError(string actionName, Exception ex)
+    {
+        var logPath = CrashLogger.WriteCrashLog($"MainWindow.{actionName}", ex);
+        MessageBox.Show(
+            this,
+            $"{actionName} failed: {ex.Message}\n\nDetails saved to:\n{logPath}",
+            "VSLayout Studio — Error",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
     }
 }

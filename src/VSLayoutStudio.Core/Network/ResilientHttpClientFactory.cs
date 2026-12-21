@@ -21,9 +21,10 @@ public static class ResilientHttpClientFactory
             ConnectTimeout = TimeSpan.FromSeconds(20)
         };
 
-        if (!string.IsNullOrWhiteSpace(settings.CustomProxyUrl))
+        if (!string.IsNullOrWhiteSpace(settings.CustomProxyUrl) &&
+            TryBuildProxyUri(settings.CustomProxyUrl, out var proxyUri))
         {
-            var webProxy = new WebProxy(settings.CustomProxyUrl)
+            var webProxy = new WebProxy(proxyUri)
             {
                 BypassProxyOnLocal = true
             };
@@ -72,6 +73,25 @@ public static class ResilientHttpClientFactory
         return client;
     }
 
+    private static bool TryBuildProxyUri(string rawUrl, out Uri? uri)
+    {
+        var trimmed = rawUrl.Trim();
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out uri) &&
+            (uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase) ||
+             uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (Uri.TryCreate($"http://{trimmed}", UriKind.Absolute, out uri))
+        {
+            return true;
+        }
+
+        uri = null;
+        return false;
+    }
+
     private sealed class ExponentialBackoffRetryHandler(
         HttpMessageHandler innerHandler,
         int maxRetries,
@@ -87,9 +107,12 @@ public static class ResilientHttpClientFactory
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
+                using var attemptRequest = attempt == 0 ? null : CloneRequest(request);
+                var effectiveRequest = attemptRequest ?? request;
+
                 try
                 {
-                    var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                    var response = await base.SendAsync(effectiveRequest, cancellationToken).ConfigureAwait(false);
                     if (!IsTransientStatusCode(response.StatusCode) || attempt == maxRetries)
                     {
                         return response;
@@ -108,6 +131,22 @@ public static class ResilientHttpClientFactory
             }
 
             throw lastException ?? new HttpRequestException($"HTTP request to '{request.RequestUri}' failed after {maxRetries} retries.");
+        }
+
+        private static HttpRequestMessage CloneRequest(HttpRequestMessage original)
+        {
+            var clone = new HttpRequestMessage(original.Method, original.RequestUri)
+            {
+                Version = original.Version,
+                VersionPolicy = original.VersionPolicy
+            };
+
+            foreach (var header in original.Headers)
+            {
+                clone.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+
+            return clone;
         }
 
         private static bool IsTransientStatusCode(HttpStatusCode code) =>
