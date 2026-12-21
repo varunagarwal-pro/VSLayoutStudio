@@ -147,6 +147,40 @@ public sealed class DiagnosticsAndCliTests
     }
 
     [Fact]
+    public async Task ManifestService_ParsesVs2026VisualStudioVsmanPayload()
+    {
+        const string json = """
+            {
+              "info": {
+                "id": "VisualStudio.18.Release/18.13.2+12514.329",
+                "productDisplayVersion": "18.13.2",
+                "buildVersion": "18.13.12514.329"
+              },
+              "channelItems": [
+                {
+                  "id": "Microsoft.VisualStudio.Manifests.VisualStudio",
+                  "type": "Manifest",
+                  "payloads": [
+                    {
+                      "fileName": "VisualStudio.vsman",
+                      "sha256": "ABCDEF",
+                      "url": "https://download.visualstudio.microsoft.com/download/pr/test/VisualStudio.vsman"
+                    }
+                  ]
+                }
+              ]
+            }
+            """;
+
+        using var ms = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        var info = await VSLayoutStudio.Core.Network.ManifestService.ParseChannelManifestAsync(ms, "VisualStudio.18.Release");
+
+        Assert.Equal("18.13.2", info.ProductDisplayVersion);
+        Assert.EndsWith("VisualStudio.vsman", info.CatalogUrl);
+        Assert.Equal("ABCDEF", info.CatalogSha256);
+    }
+
+    [Fact]
     public void CrashLogger_WritesStructuredCrashReportWithInnerException()
     {
         var inner = new InvalidOperationException("Simulated inner failure");

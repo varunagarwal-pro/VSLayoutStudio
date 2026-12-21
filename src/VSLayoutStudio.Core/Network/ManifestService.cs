@@ -68,7 +68,8 @@ public sealed class ManifestService
                         var url = TryGetString(payload, "url");
                         if (!string.IsNullOrWhiteSpace(url) &&
                             (string.IsNullOrWhiteSpace(fileName) ||
-                             fileName.EndsWith("Catalog.json", StringComparison.OrdinalIgnoreCase)))
+                             fileName.EndsWith("Catalog.json", StringComparison.OrdinalIgnoreCase) ||
+                             fileName.EndsWith(".vsman", StringComparison.OrdinalIgnoreCase)))
                         {
                             catalogUrl = url;
                             catalogSha256 = TryGetString(payload, "sha256");
