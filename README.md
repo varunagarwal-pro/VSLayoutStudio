@@ -157,3 +157,9 @@ VSLayoutStudio/
 Created and maintained by **Varun Agarwal** ([@varunagarwal-pro](https://github.com/varunagarwal-pro)) — Sentinel Labs.
 
 Licensed under the [Apache License 2.0](LICENSE). The full license text is included alongside `VSLayoutStudio.exe` in every release package.
+
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+See [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md) for the list of signed artifacts, team roles (`@varunagarwal-pro`), key protection, and privacy statement.
