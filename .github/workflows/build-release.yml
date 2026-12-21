@@ -1,0 +1,38 @@
+name: Build & Publish VSLayout Studio (win-x64 Single EXE)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-win-x64:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK (LTS)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore VSLayoutStudio.sln
+
+      - name: Run xUnit Core & Concurrency Tests
+        run: dotnet test tests/VSLayoutStudio.Tests/VSLayoutStudio.Tests.csproj -c Release -p:Platform=x64 --no-restore
+
+      - name: Publish Single-File Self-Contained EXE (win-x64)
+        shell: pwsh
+        run: .\build-single-exe.ps1 -Configuration Release -SkipTests
+
+      - name: Upload Single EXE Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VSLayoutStudio-v0.10.0-win-x64
+          path: dist/VSLayoutStudio-v0.10.0-win-x64/*
+          retention-days: 30

@@ -1,0 +1,109 @@
+using VSLayoutStudio.Core.Models;
+using VSLayoutStudio.Core.Operations;
+using Xunit;
+
+namespace VSLayoutStudio.Tests;
+
+public sealed class DiagnosticsAndCliTests
+{
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(3010, true)]
+    [InlineData(740, false)]
+    [InlineData(5003, false)]
+    [InlineData(5005, false)]
+    [InlineData(8004, false)]
+    [InlineData(-1073720687, false)]
+    public void DiagnosticsService_DecodesOfficialMicrosoftExitCodes(int code, bool expectedSuccess)
+    {
+        var info = DiagnosticsService.DecodeExitCode(code);
+        Assert.Equal(code, info.Code);
+        Assert.Equal(expectedSuccess, info.IsSuccess);
+        Assert.False(string.IsNullOrWhiteSpace(info.Remediation));
+    }
+
+    [Fact]
+    public void CliArgumentParser_ParsesScheduledPatchTuesdayFlags()
+    {
+        string[] args =
+        [
+            "--layout", @"D:\Download\Visual",
+            "--channel", "vs2026-stable",
+            "--edition", "Enterprise",
+            "--auto-update", "--clean", "--verify", "--fix", "--generate-kit", "--silent"
+        ];
+
+        var cli = CliArgumentParser.Parse(args);
+        Assert.True(cli.IsCliMode);
+        Assert.Equal(@"D:\Download\Visual", cli.LayoutPath);
+        Assert.Equal("vs2026-stable", cli.ChannelKey);
+        Assert.Equal(VsEdition.Enterprise, cli.Edition);
+        Assert.True(cli.AutoUpdate);
+        Assert.True(cli.Clean);
+        Assert.True(cli.Verify);
+        Assert.True(cli.Fix);
+        Assert.True(cli.GenerateOfflineKit);
+        Assert.True(cli.Silent);
+    }
+
+    [Fact]
+    public async Task ConfigSnapshotService_BacksUpAndRestoresConfigAndCatalog()
+    {
+        var tempLayout = Path.Combine(Path.GetTempPath(), $"vslm_snap_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempLayout);
+
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(tempLayout, "layout.json"), "{\"channelId\":\"VisualStudio.18.Stable\"}");
+            await File.WriteAllTextAsync(Path.Combine(tempLayout, "Catalog.json"), "{\"info\":{\"productDisplayVersion\":\"18.0.1\"}}");
+
+            var service = new ConfigSnapshotService();
+            var snap = await service.CreateSnapshotAsync(tempLayout);
+            var savedCat = await service.BackupCatalogForCleanAsync(tempLayout);
+
+            Assert.NotNull(snap);
+            Assert.NotNull(savedCat);
+            Assert.Equal("18.0.1", ConfigSnapshotService.ReadFastCatalogVersion(savedCat!));
+
+            await File.WriteAllTextAsync(Path.Combine(tempLayout, "layout.json"), "{\"corrupted\":true}");
+            var restored = await service.RestoreSnapshotAsync(tempLayout, snap!);
+            Assert.Equal(1, restored);
+
+            var content = await File.ReadAllTextAsync(Path.Combine(tempLayout, "layout.json"));
+            Assert.Contains("VisualStudio.18.Stable", content);
+        }
+        finally
+        {
+            Directory.Delete(tempLayout, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OfflineDeploymentKitService_GeneratesScriptsAndResponseJson()
+    {
+        var tempLayout = Path.Combine(Path.GetTempPath(), $"vslm_kit_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempLayout);
+
+        try
+        {
+            var svc = new OfflineDeploymentKitService();
+            var channel = OfficialVsChannels.FindByChannelIdOrDefault("vs2026-stable");
+            var kit = await svc.GenerateAsync(tempLayout, channel, VsEdition.Enterprise, ["en-US"], includeRecommended: true);
+
+            Assert.True(File.Exists(kit.OfflineInstallScriptPath));
+            Assert.True(File.Exists(kit.CertInstallScriptPath));
+            Assert.True(File.Exists(kit.ResponseJsonPath));
+
+            var cmdText = await File.ReadAllTextAsync(kit.OfflineInstallScriptPath);
+            Assert.Contains("--noWeb --noUpdateInstaller", cmdText);
+            Assert.Contains("vs_enterprise.exe", cmdText);
+
+            var respText = await File.ReadAllTextAsync(kit.ResponseJsonPath);
+            Assert.Contains("\"removeOos\": true", respText);
+        }
+        finally
+        {
+            Directory.Delete(tempLayout, recursive: true);
+        }
+    }
+}

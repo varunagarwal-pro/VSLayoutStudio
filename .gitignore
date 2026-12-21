@@ -1,0 +1,13 @@
+bin/
+obj/
+dist/
+.vs/
+*.user
+*.suo
+*.log
+*.tmp
+.astra
+*.astra
+.env
+*.env
+TestResults/
