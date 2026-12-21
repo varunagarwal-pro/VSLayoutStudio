@@ -12,8 +12,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>VSLayoutStudio.UI.Program</StartupObject>
 
-    <!-- Framework-Dependent Single-File 64-Bit EXE (~1 MB; requires .NET 10 Desktop Runtime).
-         Pass -p:SelfContained=true (or build-single-exe.ps1 -SelfContained) for air-gapped builds. -->
+    <!-- Default: framework-dependent win-x64 (~1 MB, requires .NET 10 Desktop Runtime).
+         Pass -p:SelfContained=true (or build.ps1 -SelfContained) to bundle the runtime. -->
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <DebugType>embedded</DebugType>

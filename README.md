@@ -5,7 +5,7 @@
 <h1 align="center">VSLayout Studio</h1>
 
 <p align="center">
-  A single-file 64-bit Windows GUI and CLI tool for maintaining Visual Studio offline layouts without unbounded disk growth or broken component IDs.
+  A 64-bit Windows GUI and CLI tool for maintaining Visual Studio offline layouts without unbounded disk growth or broken component IDs.
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@ Keeping an offline Visual Studio layout current over time usually runs into two 
 1. **The layout folder only ever grows.** Running an update downloads new packages into the layout, while older versions stay behind unless `--clean` is run against every archived `Catalog.json`. If an `Archive\<GUID>` folder is missing or a prior clean fails halfway through, old payloads sit on disk indefinitely.
 2. **Hardcoded batch scripts break between releases.** Component and SDK IDs (`VC.14.xx`, `Windows11SDK.xxxxx`, retired packages) change across updates. Static `Download.bat` scripts start failing until you manually diff Microsoft's catalog and rewrite the arguments.
 
-VSLayout Studio wraps the official Visual Studio bootstrapper workflow in a self-contained `.exe` that queries Microsoft's live channel manifests, migrates drifted component IDs before running updates, prunes obsolete packages, and ships a headless CLI mode for scheduled Patch Tuesday runs.
+VSLayout Studio wraps the official Visual Studio bootstrapper workflow in a Windows desktop and CLI app that queries Microsoft's live channel manifests, migrates drifted component IDs before running updates, prunes obsolete packages, and supports scheduled Patch Tuesday runs.
 
 ## What it does
 
@@ -34,7 +34,7 @@ VSLayout Studio wraps the official Visual Studio bootstrapper workflow in a self
   - *Deep Orphan Audit:* Scans package directories in parallel against the active `Catalog.json` in dry-run mode and only deletes folders after explicit selection.
 - **Config snapshots:** Saves timestamped copies of `layout.json`, `response.json`, `layout.vsconfig`, and `ChannelManifest.json` under `.vslm-backups\<timestamp>\` before every mutation, with one-click restore.
 - **Offline client deployment kit:** Syncs `response.json` (with `removeOos: true`) and generates `Offline-Install.cmd` (`--noWeb --noUpdateInstaller --wait`) and `Install-Certificates.ps1` for air-gapped target machines.
-- **Diagnostics and support bundle:** Decodes Visual Studio Installer exit codes (`0`, `740`, `3010`, `5003`, `5005`, `8004`, `8005`, `-1073720687`, etc.), scans `%TEMP%\dd_*.log`, and packages session logs, crash logs, layout metadata, and recent `dd_*.log` files into a single `.zip`.
+- **Diagnostics and support bundle:** Decodes Visual Studio Installer exit codes (`0`, `740`, `3010`, `5003`, `5005`, `8004`, `8005`, `-1073720687`, etc.), scans `%TEMP%\dd_*.log`, and packages session logs, crash logs, layout metadata, and recent `dd_*.log` files into a `.zip` archive.
 - **Proxy and retry handling:** Supports Windows system/PAC proxies, custom authenticated proxies, and exponential backoff with jitter on transient HTTP failures.
 
 ## Building from source
@@ -44,31 +44,31 @@ Requires **Windows 10/11 (x64)** and the **[.NET 10 SDK (LTS)](https://dotnet.mi
 ```powershell
 git clone https://github.com/varunagarwal-pro/VSLayoutStudio.git
 cd VSLayoutStudio
-.\build-single-exe.ps1
+.\build.ps1
 ```
 
-`build-single-exe.ps1` runs the xUnit test suite first, then publishes a **framework-dependent single-file** binary (~1 MB, requires the .NET 10 Desktop Runtime x64 on the target machine) alongside its SHA-256 checksum:
+`build.ps1` runs the xUnit test suite first, then publishes `VSLayoutStudio.exe` (~1 MB, requires the .NET 10 Desktop Runtime x64 on the target machine) alongside its SHA-256 checksum:
 
 ```text
 dist\VSLayoutStudio-v0.10.0-win-x64\VSLayoutStudio.exe
 dist\VSLayoutStudio-v0.10.0-win-x64\VSLayoutStudio.exe.sha256
 ```
 
-For strictly air-gapped machines without the .NET 10 Desktop Runtime, pass `-SelfContained` to produce a standalone ~60 MB binary:
+For air-gapped machines without the .NET 10 Desktop Runtime, pass `-SelfContained` to bundle the runtime (~60 MB):
 
 ```powershell
-.\build-single-exe.ps1 -SelfContained
+.\build.ps1 -SelfContained
 ```
 
 To skip unit tests during local iteration:
 
 ```powershell
-.\build-single-exe.ps1 -SkipTests
+.\build.ps1 -SkipTests
 ```
 
 ## Headless CLI mode
 
-The same `VSLayoutStudio.exe` switches to headless console mode when CLI flags are passed, making it suitable for Windows Task Scheduler or CI runners.
+`VSLayoutStudio.exe` switches to headless console mode when CLI flags are passed, making it suitable for Windows Task Scheduler or CI runners.
 
 Update, clean, verify, repair if needed, and refresh the offline client kit unattended:
 
@@ -125,6 +125,6 @@ VSLayoutStudio/
 │   └── VSLayoutStudio.UI/      # WPF desktop UI, Dark/Light themes, headless CLI entry point
 ├── tests/
 │   └── VSLayoutStudio.Tests/   # xUnit tests for locking, parsing, migration, diagnostics, CLI
-├── Directory.Build.props       # Single source of truth for version and compiler settings
-└── build-single-exe.ps1        # Test + win-x64 single-EXE publish script
+├── Directory.Build.props       # Version metadata and compiler settings
+└── build.ps1                   # Test and win-x64 publish script
 ```

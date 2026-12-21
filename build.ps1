@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
-    Builds, tests, and publishes VSLayout Studio v0.10.0 as a 64-bit single-file Windows .exe.
+    Builds, tests, and publishes VSLayout Studio v0.10.0 for Windows x64.
 .DESCRIPTION
-    By default publishes a Framework-Dependent single-file executable (~1 MB, requires .NET 10 Desktop Runtime x64).
-    Pass -SelfContained to bundle the .NET 10 Desktop Runtime for air-gapped machines (~60 MB, zero prerequisites).
+    Default build requires the .NET 10 Desktop Runtime (x64) on the target machine (~1 MB).
+    Pass -SelfContained to bundle the .NET 10 runtime for air-gapped machines (~60 MB).
 #>
 [CmdletBinding()]
 param(
@@ -20,7 +20,7 @@ $suffix = if ($SelfContained) { 'win-x64-selfcontained' } else { 'win-x64' }
 $outDir = Join-Path $root "dist\VSLayoutStudio-v$version-$suffix"
 
 Write-Host '============================================================' -ForegroundColor Cyan
-Write-Host "  VSLayout Studio v$version — $modeLabel Single-EXE Build" -ForegroundColor Cyan
+Write-Host "  VSLayout Studio v$version — Windows x64 Build ($modeLabel)" -ForegroundColor Cyan
 Write-Host '============================================================' -ForegroundColor Cyan
 
 # Verify .NET 10 SDK
@@ -44,7 +44,7 @@ if (-not $SkipTests) {
     Write-Host '[2/4] Skipping tests (-SkipTests specified).' -ForegroundColor Yellow
 }
 
-Write-Host "[3/4] Publishing $modeLabel Single-File 64-Bit EXE..." -ForegroundColor Cyan
+Write-Host "[3/4] Publishing Windows x64 ($modeLabel)..." -ForegroundColor Cyan
 if (Test-Path $outDir) { Remove-Item -Path $outDir -Recurse -Force }
 
 $publishArgs = @(
@@ -52,17 +52,13 @@ $publishArgs = @(
     (Join-Path $root 'src\VSLayoutStudio.UI\VSLayoutStudio.UI.csproj'),
     '-c', $Configuration,
     '-r', 'win-x64',
-    '-p:PublishSingleFile=true',
     '-o', $outDir
 )
 
 if ($SelfContained) {
     $publishArgs += @(
         '--self-contained', 'true',
-        '-p:SelfContained=true',
-        '-p:IncludeNativeLibrariesForSelfExtract=true',
-        '-p:EnableCompressionInSingleFile=true',
-        '-p:PublishReadyToRun=true'
+        '-p:SelfContained=true'
     )
 } else {
     $publishArgs += @(
@@ -88,5 +84,5 @@ $checksumFile = Join-Path $outDir 'VSLayoutStudio.exe.sha256'
 
 $sizeMb = [Math]::Round((Get-Item $exePath).Length / 1MB, 2)
 Write-Host ''
-Write-Host "Build Succeeded! Single EXE: $exePath ($sizeMb MB, $modeLabel)" -ForegroundColor Green
+Write-Host "Build Succeeded: $exePath ($sizeMb MB, $modeLabel)" -ForegroundColor Green
 Write-Host "SHA-256: $hash" -ForegroundColor Gray

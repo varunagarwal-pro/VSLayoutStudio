@@ -1,4 +1,4 @@
-name: Build & Publish VSLayout Studio (win-x64 Single EXE)
+name: Build & Publish VSLayout Studio (win-x64)
 
 on:
   push:
@@ -26,11 +26,11 @@ jobs:
       - name: Run xUnit Core & Concurrency Tests
         run: dotnet test tests/VSLayoutStudio.Tests/VSLayoutStudio.Tests.csproj -c Release -p:Platform=x64 --no-restore
 
-      - name: Publish Single-File Self-Contained EXE (win-x64)
+      - name: Publish Windows x64 Release
         shell: pwsh
-        run: .\build-single-exe.ps1 -Configuration Release -SkipTests
+        run: .\build.ps1 -Configuration Release -SkipTests
 
-      - name: Upload Single EXE Artifact
+      - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: VSLayoutStudio-v0.10.0-win-x64
