@@ -26,7 +26,7 @@ public sealed class ParsingAndMigrationTests
         Assert.Equal(3, parsed.ComponentIds.Length);
         Assert.True(parsed.IncludeRecommended);
         Assert.True(parsed.IncludeOptional);
-        Assert.Equal(["en-US", "de-DE"], parsed.Languages);
+        Assert.Equal<string>(["en-US", "de-DE"], parsed.Languages);
     }
 
     [Fact]
