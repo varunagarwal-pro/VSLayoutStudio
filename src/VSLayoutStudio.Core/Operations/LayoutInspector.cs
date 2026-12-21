@@ -498,9 +498,9 @@ public sealed class LayoutInspector
 
             foreach (var dep in pkg.Dependencies)
             {
-                if (expanded.Add(dep.Id))
+                if (expanded.Add(dep.TargetId))
                 {
-                    queue.Enqueue(dep.Id);
+                    queue.Enqueue(dep.TargetId);
                 }
             }
         }

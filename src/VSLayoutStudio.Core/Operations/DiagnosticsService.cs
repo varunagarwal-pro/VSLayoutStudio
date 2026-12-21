@@ -22,6 +22,7 @@ public static partial class DiagnosticsService
             [1001] = new(1001, "VS Installer Already Running", "Another Visual Studio Installer process is active.", "Close Visual Studio Installer or wait for it to finish, then retry.", false),
             [1003] = new(1003, "Visual Studio In Use", "An instance of Visual Studio is currently open.", "Close all running devenv.exe windows and retry.", false),
             [1602] = new(1602, "Operation Canceled", "The operation was canceled by the user.", "Re-run the pipeline when ready.", false),
+            [1603] = new(1603, "Fatal Setup / Verify Error (1603)", "Visual Studio setup failed or --verify detected missing/corrupt payloads (commonly missing productarch=arm64 payloads on x64-only layouts).", "Inspect the matching %TEMP%\\dd_setup_*.log (look for 'Skipping layout with missing or corrupt payload') or run --fix if all architectures are intended.", false),
             [1618] = new(1618, "Another Installation Running", "Windows Installer (msiexec) or another setup is busy.", "Wait for background Windows Updates or MSI installs to finish.", false),
             [1641] = new(1641, "Success (Reboot Initiated)", "Operation succeeded and initiated a system reboot.", "Allow the reboot to complete.", true),
             [3010] = new(3010, "Success (Reboot Required)", "Operation completed successfully; reboot required before use.", "Reboot the machine when convenient.", true),
