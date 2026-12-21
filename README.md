@@ -47,11 +47,17 @@ cd VSLayoutStudio
 .\build-single-exe.ps1
 ```
 
-`build-single-exe.ps1` runs the xUnit test suite first, then publishes a self-contained, ReadyToRun single-file binary alongside its SHA-256 checksum:
+`build-single-exe.ps1` runs the xUnit test suite first, then publishes a **framework-dependent single-file** binary (~1 MB, requires the .NET 10 Desktop Runtime x64 on the target machine) alongside its SHA-256 checksum:
 
 ```text
 dist\VSLayoutStudio-v0.10.0-win-x64\VSLayoutStudio.exe
 dist\VSLayoutStudio-v0.10.0-win-x64\VSLayoutStudio.exe.sha256
+```
+
+For strictly air-gapped machines without the .NET 10 Desktop Runtime, pass `-SelfContained` to produce a standalone ~60 MB binary:
+
+```powershell
+.\build-single-exe.ps1 -SelfContained
 ```
 
 To skip unit tests during local iteration:

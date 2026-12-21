@@ -12,13 +12,17 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <StartupObject>VSLayoutStudio.UI.Program</StartupObject>
 
-    <!-- Single-File Self-Contained 64-Bit EXE Publishing -->
-    <SelfContained>true</SelfContained>
+    <!-- Framework-Dependent Single-File 64-Bit EXE (~1 MB; requires .NET 10 Desktop Runtime).
+         Pass -p:SelfContained=true (or build-single-exe.ps1 -SelfContained) for air-gapped builds. -->
+    <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SelfContained)' == 'true'">
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <PublishReadyToRun>true</PublishReadyToRun>
-    <DebugType>embedded</DebugType>
   </PropertyGroup>
 
   <ItemGroup>
