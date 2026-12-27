@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Builds, tests, and publishes VSLayout Studio v0.14.3 (build 20261221) for Windows x64.
 .DESCRIPTION
